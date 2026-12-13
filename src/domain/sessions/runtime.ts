@@ -104,7 +104,7 @@ export class SessionRuntimeController {
           )
         : runtime.view.token_usage;
 
-    runtime.view = { ...applyEvent(runtime.view, capped), token_usage: usage };
+    runtime.view = { ...applyEvent(runtime.view, capped, runtime.turnId), token_usage: usage };
     this.trackEvent(id, runtime, capped);
     this.status(id, runtime);
     this.service.publish(id, { type: 'event', event: capped });

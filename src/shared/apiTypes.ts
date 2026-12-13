@@ -202,6 +202,7 @@ export interface SessionView {
   run_started_at?: number | null;
   messages: Array<Message>;
   partial?: {
+    turn_id?: string;
     blocks: Record<string, { type: 'text' | 'thinking' | 'tool_call'; content: string }>;
   };
   tools?: Record<string, Tool>;
@@ -295,6 +296,7 @@ export interface SessionChange {
   fields?: Partial<Omit<SessionView, 'messages' | 'partial' | 'tools' | 'tool_order'>>;
   messages?: Array<Message>;
   partial?: {
+    turn_id?: string;
     reset?: boolean;
     blocks: Record<
       string,

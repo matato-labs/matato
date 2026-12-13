@@ -122,7 +122,7 @@ export const speechGateway: SpeechGateway = {
   async speak(key, input, signal, live) {
     const body = JSON.stringify({
       model: 'gpt-4o-mini-tts',
-      voice: 'ballad',
+      voice: 'echo',
       input,
       response_format: live ? 'pcm' : 'wav',
     });

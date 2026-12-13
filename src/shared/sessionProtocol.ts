@@ -19,7 +19,7 @@ function applyPartial(view: SessionView, change: NonNullable<SessionChange['part
     blocks[index] = { type: block.type, content };
   }
 
-  view.partial = { blocks };
+  view.partial = { blocks, turn_id: change.turn_id };
 }
 
 function updateTool(old: Tool | undefined, update: ToolChange): Tool {

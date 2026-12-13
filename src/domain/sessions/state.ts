@@ -210,14 +210,11 @@ const statusEvents: Partial<Record<PiEvent['type'], SessionStatus>> = {
  * Apply one runtime event to the current display state.
  * @param view - The current session view.
  * @param event - The runtime event to apply.
- * @param now - The monotonic timestamp used to measure run duration.
+ * @param turnId - The admitted turn that owns streamed assistant text.
  * @returns The updated view, or the original when no change applies.
  */
-export function applyEvent(
-  view: SessionView,
-  event: PiEvent,
-  now = performance.now(),
-): SessionView {
+export function applyEvent(view: SessionView, event: PiEvent, turnId: string | null): SessionView {
+  const now = performance.now();
   const status = statusEvents[event.type];
 
   if (status) return { ...view, status };
@@ -244,11 +241,11 @@ export function applyEvent(
         },
       };
     default:
-      return messageEvent(view, event);
+      return messageEvent(view, event, turnId);
   }
 }
 
-function messageEvent(view: SessionView, event: PiEvent): SessionView {
+function messageEvent(view: SessionView, event: PiEvent, turnId: string | null): SessionView {
   switch (event.type) {
     case 'message_start':
       return event.message.role === 'assistant' ? { ...view, partial: { blocks: {} } } : view;
@@ -263,7 +260,7 @@ function messageEvent(view: SessionView, event: PiEvent): SessionView {
         partial: { blocks: {} },
       };
     case 'message_update':
-      return applyPartial(view, event.assistantMessageEvent);
+      return applyPartial(view, event.assistantMessageEvent, turnId);
     case 'extension_error':
       return { ...view, error: event.error };
     case 'thinking_level_changed':
@@ -309,7 +306,7 @@ function toolEvent(
   return result;
 }
 
-function applyPartial(view: SessionView, event: PartialEvent): SessionView {
+function applyPartial(view: SessionView, event: PartialEvent, turnId: string | null): SessionView {
   const index = event.contentIndex;
 
   if (index === undefined) return view;
@@ -322,9 +319,12 @@ function applyPartial(view: SessionView, event: PartialEvent): SessionView {
     ? (view.partial.blocks[index]?.content ?? '') + (event.delta ?? '')
     : (event.content ?? '');
 
+  // Never identify a tool-call preamble as playable prose.
+  const tool = Object.values(view.partial.blocks).some((block) => block.type === 'tool_call');
   return {
     ...view,
     partial: {
+      turn_id: tool ? undefined : (turnId ?? undefined),
       blocks: { ...view.partial.blocks, [index]: { type: kind, content: capText(content) } },
     },
   };

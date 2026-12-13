@@ -192,5 +192,5 @@ function partialChanges(
         : block;
   }
 
-  return { reset, blocks };
+  return { reset, blocks, turn_id: next.turn_id };
 }

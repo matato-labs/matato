@@ -3,8 +3,10 @@ import type { CaptureFrame } from './voiceCaptureWorklet.ts';
 
 interface CaptureEvents {
   canListen: () => boolean;
+  interrupting: () => boolean;
   speechStart: (at: number) => void;
-  utterance: (audio: Blob, endedAt: number) => void;
+  segment: (audio: Blob) => void;
+  quiet: (endedAt: number) => void;
   failed: (message: string) => void;
 }
 
@@ -18,42 +20,76 @@ function wave(frames: Array<CaptureFrame['pcm']>, rate: number) {
   return new Blob([...header, ...frames], { type: 'audio/wav' });
 }
 
-/** Fixed-size frames. Keep 240 ms before onset and only 180 ms of the trailing pause. */
+// Keep breaths in one transcription and give the speaker time to collect their thoughts.
+const segmentPause = 600;
+const messagePause = 2000;
+const leadIn = 480;
+
 function detectSpeech(rate: number, events: CaptureEvents) {
   const frames: Array<CaptureFrame['pcm']> = [];
   let onset = 0;
   let silence = 0;
   let lastVoice = 0;
   let floor = 0.004;
+  let recording = false;
+  let betweenSegments = false;
 
   function reset() {
     frames.length = 0;
     onset = silence = 0;
+    recording = betweenSegments = false;
   }
 
-  function started(voiced: boolean, level: number, duration: number) {
-    if (onset >= 130) return true;
+  function trigger() {
+    if (events.interrupting()) return { threshold: 0.022, required: 320 };
+    return { threshold: 0.014, required: betweenSegments ? 85 : 150 };
+  }
+
+  function start(level: number, duration: number) {
+    const { threshold, required } = trigger();
+    const voiced = level >= Math.max(threshold, floor * 3);
     if (!voiced) floor = Math.min(0.035, floor * 0.98 + level * 0.02);
-    if (frames.length * duration > 240) frames.shift();
-    onset = voiced ? onset + duration : 0;
-    if (onset < 130) return false;
-    events.speechStart(Math.max(0, lastVoice - onset + duration));
+    if (frames.length * duration > leadIn) frames.shift();
+
+    // Tolerate a quiet consonant, but not a click, breath or brief playback echo.
+    onset = Math.max(0, onset + (voiced ? duration : -duration));
+    if (onset < required) return false;
+    if (!betweenSegments) events.speechStart(Math.max(0, performance.now() - onset + duration));
+    recording = true;
+    onset = silence = 0;
     return true;
+  }
+
+  function waitForSpeech(duration: number) {
+    if (!betweenSegments) return;
+    silence += duration;
+    if (silence < messagePause || onset > 0) return;
+    events.quiet(lastVoice);
+    reset();
+  }
+
+  function collect(level: number, duration: number) {
+    const voiced = level >= Math.max(0.011, floor * 2);
+    if (voiced) lastVoice = performance.now();
+    silence = voiced ? 0 : silence + duration;
+    const elapsed = frames.length * duration;
+    const gap = elapsed >= 6000 ? 360 : segmentPause;
+    if (silence < gap && elapsed < 12_000) return;
+
+    const trim = Math.floor((silence - 180) / duration);
+    if (trim > 0) frames.splice(-trim);
+    events.segment(wave(frames, rate));
+    frames.length = 0;
+    recording = false;
+    betweenSegments = true;
   }
 
   return ({ data: { pcm, level } }: MessageEvent<CaptureFrame>) => {
     if (!events.canListen()) return reset();
     const duration = (pcm.length / rate) * 1000;
-    const voiced = level >= Math.max(0.014, floor * 3);
-    if (voiced) lastVoice = performance.now();
     frames.push(pcm);
-
-    if (!started(voiced, level, duration)) return;
-    silence = voiced ? 0 : silence + duration;
-    if (silence < 550 && frames.length * duration < 30_000) return;
-    if (silence >= 550) frames.splice(-Math.floor((550 - 180) / duration));
-    events.utterance(wave(frames, rate), lastVoice);
-    reset();
+    if (!recording && !start(level, duration)) return waitForSpeech(duration);
+    collect(level, duration);
   };
 }
 

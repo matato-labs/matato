@@ -7,8 +7,8 @@ import { ApiError, responseError } from '../apiRequest.ts';
 const openingCharacters = 240;
 const encoder = new TextEncoder();
 
-function chunkEnd(points: Array<string>, start: number) {
-  const end = start === 0 ? Math.min(openingCharacters, points.length) : points.length;
+function chunkEnd(points: Array<string>, start: number, length: number, opening: boolean) {
+  const end = Math.min(start + length, points.length);
   let limit = start;
   let bytes = 0;
   while (limit < end) {
@@ -21,8 +21,7 @@ function chunkEnd(points: Array<string>, start: number) {
   const window = points.slice(start, limit);
   const endsSentence = (point: string, index: number) =>
     /[.!?。！？]/u.test(point) && /\s/u.test(points[start + index + 1] ?? '');
-  const sentence =
-    start === 0 ? window.findIndex(endsSentence) : window.findLastIndex(endsSentence);
+  const sentence = opening ? window.findIndex(endsSentence) : window.findLastIndex(endsSentence);
   if (sentence >= 0) return start + sentence + 1;
 
   const word = window.findLastIndex((point) => /\s/u.test(point));
@@ -31,11 +30,14 @@ function chunkEnd(points: Array<string>, start: number) {
 
 // Prefer complete sentences, then complete words. Split an oversized word only
 // between Unicode code points.
-export function* speechChunks(text: string) {
+export function* speechChunks(text: string, live = false) {
   const points = Array.from(text);
   let start = 0;
   while (start < points.length) {
-    const end = chunkEnd(points, start);
+    // Live replies stream PCM, so keep adjacent sentences in the same synthesis request.
+    const opening = !live && start === 0;
+    const length = live ? 480 : opening ? openingCharacters : points.length;
+    const end = chunkEnd(points, start, length, opening);
     const chunk = points.slice(start, end).join('').trim();
     start = end;
     if (chunk) yield chunk;
