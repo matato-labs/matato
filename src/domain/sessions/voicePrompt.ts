@@ -19,6 +19,9 @@ export function submitVoicePrompt(
     return existing;
   }
 
+  if (service.runtimes.get(id)?.view.dialog)
+    throw new VoicePromptConflict('Voice message not sent. Respond to the pending request first.');
+
   if (service.repo.uncertainAdmission(id))
     throw new VoicePromptConflict(
       'The previous turn has an uncertain outcome. Review the conversation before continuing with text.',

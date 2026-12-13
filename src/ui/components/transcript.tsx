@@ -498,7 +498,6 @@ export function Transcript({
   view,
   avatarRef,
   visible = true,
-  speechEnabled = true,
   children,
   start = 0,
   loadOlder,
@@ -507,13 +506,12 @@ export function Transcript({
 }: {
   view: SessionView;
   visible?: boolean;
-  speechEnabled?: boolean;
   children?: ReactNode;
   avatarRef?: string | null;
 } & Partial<TranscriptHistory>) {
   const { ref, onScroll, restore } = useTranscriptScroll();
   const items = transcriptItems(view, start);
-  const playback = useSpeechPlayback(visible && speechEnabled);
+  const playback = useSpeechPlayback(visible);
 
   return (
     <section

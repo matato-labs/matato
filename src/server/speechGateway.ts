@@ -1,6 +1,5 @@
 import { SpeechError, type SpeechFormat, type SpeechGateway } from '../domain/speech/index.ts';
-import { speechPcmType } from '../shared/speech.ts';
-import { pcmResponse } from './speechPcm.ts';
+import { checkedPcm, speechPcmType } from '../shared/speech.ts';
 import { contentType, readBytes } from './requestBody.ts';
 
 type Operation = 'transcriptions' | 'speech';
@@ -29,6 +28,19 @@ function isWave(bytes: Buffer) {
     bytes.toString('latin1', 0, 4) === 'RIFF' &&
     bytes.toString('latin1', 8, 12) === 'WAVE'
   );
+}
+
+/** Stream only raw mono PCM. Never forward provider headers. */
+async function pcmResponse(response: Response, signal: AbortSignal) {
+  const type = contentType(response);
+  if (response.status !== 200 || !response.body || ![speechPcmType, 'audio/pcm'].includes(type)) {
+    await response.body?.cancel();
+    throw invalidResponse();
+  }
+
+  return new Response(checkedPcm(response.body, signal), {
+    headers: { 'Content-Type': speechPcmType },
+  });
 }
 
 // Portkey processes provider responses. Bound and sanitize each one before handing it to Portkey.

@@ -7,8 +7,24 @@ export const maxPlaybackBytes = 2000;
 
 export const speechPcmRate = 24_000;
 export const speechPcmType = 'application/octet-stream';
-export const maxSpeechPcmBytes = speechPcmRate * 2 * 120;
+const maxSpeechPcmBytes = speechPcmRate * 2 * 120;
 export const maxVoicePromptCharacters = 12_000;
+
+/** Bound each streamed segment and reject empty or truncated 16-bit samples. */
+export function checkedPcm(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  let bytes = 0;
+  const check = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > maxSpeechPcmBytes) throw new Error('Voice audio exceeds its limit');
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (!bytes || bytes % 2) throw new Error('Incomplete voice audio');
+    },
+  });
+  return body.pipeThrough(check, { signal });
+}
 
 export type VoiceReceipt = {
   turn_id: string;

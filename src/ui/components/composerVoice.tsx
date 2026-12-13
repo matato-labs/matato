@@ -13,16 +13,14 @@ import {
 } from 'lucide-react';
 
 import type { SessionView } from '../apiTypes.ts';
-import type { useDictation } from '../hooks/useDictation.ts';
-import {
-  voiceInputPause,
-  type VoiceConversation,
-  type VoiceState,
-} from '../hooks/voiceConversation.ts';
+import { useDictation } from '../hooks/useDictation.ts';
+import type { useLiveVoice } from '../hooks/useLiveVoice.ts';
+import { voiceInputPause, type VoiceState } from '../hooks/voiceConversation.ts';
 import { Action, ActionLink } from './actions.tsx';
 import { activeStatus } from './transcript.tsx';
 
-export type LiveVoice = { state: VoiceState; voice: VoiceConversation; live: boolean };
+export type LiveVoice = ReturnType<typeof useLiveVoice>;
+type Panel = NonNullable<LiveVoice['panel']>;
 
 const states = {
   idle: { label: 'Dictate', icon: Mic, message: 'Dictation sends audio to your speech provider.' },
@@ -39,7 +37,16 @@ const states = {
   transcribing: { label: 'Transcribing', icon: LoaderCircle, message: 'Transcribing audio…' },
 };
 
-function DictationAction({ dictation }: { dictation: ReturnType<typeof useDictation> }) {
+export function VoiceComposerActions({
+  offer,
+  appendTranscript,
+  visible = true,
+}: {
+  offer?: () => void;
+  appendTranscript: (text: string) => void;
+  visible?: boolean;
+}) {
+  const dictation = useDictation(appendTranscript, visible);
   const { phase } = dictation;
   const { label, icon, message } = states[phase];
   return (
@@ -67,33 +74,7 @@ function DictationAction({ dictation }: { dictation: ReturnType<typeof useDictat
           onClick={dictation.cancel}
         />
       )}
-    </>
-  );
-}
-
-export function voicePanelOpen(liveVoice?: LiveVoice) {
-  return Boolean(liveVoice && liveVoice.state.phase !== 'off');
-}
-
-export function VoiceComposerActions({
-  liveVoice,
-  dictation,
-}: {
-  liveVoice?: LiveVoice;
-  dictation: ReturnType<typeof useDictation>;
-}) {
-  if (voicePanelOpen(liveVoice)) return null;
-  return (
-    <>
-      <DictationAction dictation={dictation} />
-      {liveVoice && (
-        <Action
-          label="Open live voice"
-          icon={AudioLines}
-          iconOnly
-          onClick={liveVoice.voice.offer}
-        />
-      )}
+      {offer && <Action label="Open live voice" icon={AudioLines} iconOnly onClick={offer} />}
     </>
   );
 }
@@ -105,18 +86,17 @@ const phaseLabel: Record<VoiceState['phase'], string> = {
   listening: 'Listening',
   recording: 'Listening to your message…',
   transcribing: 'Processing speech…',
+  processing: 'Processing · Speak to interrupt audio',
+  speaking: 'Speaking',
   muted: 'Muted · Microphone and audio off',
   disconnected: 'Disconnected · Microphone and audio off',
   error: 'Voice paused · Microphone and audio off',
 };
 
 function voiceStatus(state: VoiceState, view: SessionView) {
-  if (state.speaking) return 'Speaking';
-  if (state.phase !== 'listening') return phaseLabel[state.phase];
-  const paused = voiceInputPause(view, state.turnId);
-  if (paused) return paused;
-  if (state.processing) return 'Processing · Speak to interrupt audio';
-  return 'Listening';
+  const pause = voiceInputPause(view, state.turnId);
+  if (pause && (state.phase === 'listening' || state.phase === 'processing')) return pause;
+  return phaseLabel[state.phase];
 }
 
 function botStatus(view: SessionView) {
@@ -133,7 +113,7 @@ function VoiceDetails({
   liveVoice: { state, live },
   view,
 }: {
-  liveVoice: LiveVoice;
+  liveVoice: Panel;
   view: SessionView;
 }) {
   const bot = botStatus(view);
@@ -156,41 +136,40 @@ function VoiceDetails({
   );
 }
 
+function microphoneAction({ state, live, voice }: Panel) {
+  if (['consent', 'muted', 'disconnected', 'error'].includes(state.phase))
+    return {
+      label: state.phase === 'consent' ? 'Start voice' : 'Resume voice',
+      icon: Mic,
+      appearance: 'primary' as const,
+      disabled: !live,
+      toggle: voice.resume,
+    };
+  return { label: 'Mute voice', icon: MicOff, toggle: voice.mute };
+}
+
 function VoiceButtons({
-  liveVoice: { state, voice, live },
+  liveVoice,
   onEnd,
   focus,
 }: {
-  liveVoice: LiveVoice;
+  liveVoice: Panel;
   onEnd: () => void;
   focus: () => void;
 }) {
+  const { state, voice } = liveVoice;
   const consent = state.phase === 'consent';
-  const canResume = ['consent', 'muted', 'disconnected', 'error'].includes(state.phase);
-  const hasReply = state.processing || state.speaking;
+  const hasReply = state.phase === 'processing' || state.phase === 'speaking';
+  const { toggle, ...action } = microphoneAction(liveVoice);
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
-      {canResume ? (
-        <Action
-          label={consent ? 'Start voice' : 'Resume voice'}
-          appearance="primary"
-          icon={Mic}
-          disabled={!live}
-          onClick={() => {
-            focus();
-            voice.resume();
-          }}
-        />
-      ) : (
-        <Action
-          label="Mute voice"
-          icon={MicOff}
-          onClick={() => {
-            focus();
-            voice.mute();
-          }}
-        />
-      )}
+      <Action
+        {...action}
+        onClick={() => {
+          focus();
+          toggle();
+        }}
+      />
       {hasReply && (
         <Action
           label="Stop reply audio"
@@ -216,25 +195,12 @@ function VoiceButtons({
   );
 }
 
-export function ComposerVoicePanel({
+export function VoicePanel({
   liveVoice,
   view,
   onEnd,
 }: {
-  liveVoice?: LiveVoice;
-  view: SessionView;
-  onEnd: () => void;
-}) {
-  if (!liveVoice || liveVoice.state.phase === 'off') return null;
-  return <VoicePanel liveVoice={liveVoice} view={view} onEnd={onEnd} />;
-}
-
-function VoicePanel({
-  liveVoice,
-  view,
-  onEnd,
-}: {
-  liveVoice: LiveVoice;
+  liveVoice: Panel;
   view: SessionView;
   onEnd: () => void;
 }) {

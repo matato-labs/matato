@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 
 import { VoiceConversation, voiceOff, type VoiceView } from './voiceConversation.ts';
 
@@ -12,24 +12,23 @@ export function useLiveVoice(
   const [state, setState] = useState(voiceOff);
   const [voice] = useState(() => new VoiceConversation(id, setState));
 
+  const sync = useEffectEvent(() => voice.sync(view, live, visible && !document.hidden));
+  useLayoutEffect(() => sync(), [view, live, visible]);
+
   useLayoutEffect(() => {
-    const sync = () => voice.sync(view, live, visible && !document.hidden);
-    sync();
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('pageshow', sync);
+    window.addEventListener('pagehide', voice.end);
     return () => {
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('pageshow', sync);
-    };
-  }, [voice, view, live, visible]);
-
-  useLayoutEffect(() => {
-    window.addEventListener('pagehide', voice.end);
-    return () => {
       window.removeEventListener('pagehide', voice.end);
       voice.dispose();
     };
   }, [voice]);
 
-  return { state, voice };
+  return {
+    offer: window.desktop ? undefined : voice.offer,
+    panel: state.phase === 'off' ? undefined : { state, voice, live },
+  };
 }

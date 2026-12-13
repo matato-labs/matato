@@ -7,13 +7,15 @@ import { transcribeAudio } from './speechCapture.ts';
 import { connectMicrophone } from './voiceMicrophone.ts';
 import { VoicePlayback, watchVoiceOutput } from './voicePlayback.ts';
 
-export type VoicePhase =
+type VoicePhase =
   | 'off'
   | 'consent'
   | 'starting'
   | 'listening'
   | 'recording'
   | 'transcribing'
+  | 'processing'
+  | 'speaking'
   | 'muted'
   | 'disconnected'
   | 'error';
@@ -22,18 +24,11 @@ export type VoiceView = Pick<SessionView, 'status' | 'tool_running' | 'dialog' |
 
 export type VoiceState = {
   phase: VoicePhase;
-  processing: boolean;
-  speaking: boolean;
   notice: string;
   turnId?: string;
 };
 
-export const voiceOff: VoiceState = {
-  phase: 'off',
-  processing: false,
-  speaking: false,
-  notice: '',
-};
+export const voiceOff: VoiceState = { phase: 'off', notice: '' };
 
 type Activation = {
   context: AudioContext;
@@ -45,6 +40,8 @@ type SpokenReply = {
   audio?: VoicePlayback;
   toolObserved: boolean;
 };
+
+const toolActive = (view?: VoiceView) => Boolean(view?.dialog || view?.tool_running);
 
 function voiceError(error: Error | DOMException | undefined, fallback: string) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError')
@@ -131,7 +128,7 @@ export class VoiceConversation {
   }
 
   private syncAgentActivity(view?: VoiceView) {
-    if (this.reply && (view?.dialog || view?.tool_running)) this.reply.toolObserved = true;
+    if (this.reply && toolActive(view)) this.reply.toolObserved = true;
     if (view?.dialog && this.reply?.audio) this.stopReply();
     if (this.state.phase === 'recording' && voiceInputPause(view, this.state.turnId))
       this.update({ phase: 'listening' });
@@ -142,48 +139,35 @@ export class VoiceConversation {
   };
 
   resume = () => {
-    if (!this.visible || !this.live || this.active || this.state.phase === 'off') return;
+    if (!this.live || this.active || this.state.phase === 'off') return;
     const problem = microphoneProblem(this.view);
     if (problem) return this.fail(problem);
 
-    try {
-      const active = {
-        context: new AudioContext({ sampleRate: 48_000 }),
-        abort: new AbortController(),
-      };
-      this.active = active;
-      this.update({ phase: 'starting', notice: '' });
-      void this.open(active);
-    } catch {
-      this.fail('Could not start voice audio. Check your audio device and try again.');
-    }
+    void this.start();
   };
 
-  private async open(active: Activation) {
-    const {
-      context,
-      abort: { signal },
-    } = active;
+  private async start() {
+    const abort = new AbortController();
     try {
+      const context = new AudioContext({ sampleRate: 48_000 });
+      const active = { context, abort };
+      this.active = active;
+      this.update({ phase: 'starting', notice: '' });
       await Promise.all([context.resume(), this.openMicrophone(active)]);
-      signal.throwIfAborted();
-      this.update({ phase: 'listening' });
+      if (!abort.signal.aborted) this.update({ phase: 'listening' });
     } catch (error) {
-      if (!signal.aborted)
-        this.fail(
-          voiceError(
-            error instanceof DOMException || error instanceof Error ? error : undefined,
-            'Could not start the microphone. Check its permissions and resume voice.',
-          ),
-        );
+      if (abort.signal.aborted) return;
+      this.fail(
+        voiceError(
+          error instanceof DOMException || error instanceof Error ? error : undefined,
+          'Could not start voice. Check your audio device and microphone permissions, then resume voice.',
+        ),
+      );
     }
   }
 
   private async openMicrophone(active: Activation) {
-    const {
-      context,
-      abort: { signal },
-    } = active;
+    const { signal } = active.abort;
     if (this.unconfirmed) {
       const receipt = await this.reconcile(this.unconfirmed, signal);
       signal.throwIfAborted();
@@ -195,7 +179,7 @@ export class VoiceConversation {
           'Voice message found in this conversation. Check the chat for its status. Audio will not replay.',
       });
     }
-    await connectMicrophone(context, signal, {
+    await connectMicrophone(active.context, signal, {
       canListen: () => !signal.aborted && this.canListen(),
       speechStart: (at) => {
         this.stopReply(at);
@@ -226,7 +210,7 @@ export class VoiceConversation {
 
   private canListen() {
     return (
-      (this.state.phase === 'listening' || this.state.phase === 'recording') &&
+      ['listening', 'recording', 'processing', 'speaking'].includes(this.state.phase) &&
       !voiceInputPause(this.view, this.state.turnId)
     );
   }
@@ -261,8 +245,8 @@ export class VoiceConversation {
     );
     signal.throwIfAborted();
     this.unconfirmed = undefined;
-    this.update({ phase: 'listening', turnId: receipt.turn_id });
-    void this.answer(utterance, receipt, endedAt, active);
+    this.update({ phase: 'processing', turnId: receipt.turn_id });
+    void this.answer(utterance, receipt, endedAt, active.context);
   }
 
   private submissionFailed(error?: Error) {
@@ -280,19 +264,25 @@ export class VoiceConversation {
     utterance: string,
     receipt: VoiceReceipt,
     endedAt: number,
-    active: Activation,
+    context: AudioContext,
   ) {
     const reply: SpokenReply = {
       abort: new AbortController(),
-      toolObserved: Boolean(this.view?.dialog || this.view?.tool_running),
+      toolObserved: toolActive(this.view),
     };
     this.reply = reply;
-    this.update({ processing: true });
     const { signal } = reply.abort;
     try {
-      const result = await this.readAnswer(utterance, receipt, signal);
+      const text = await this.readAnswer(utterance, receipt, signal);
       signal.throwIfAborted();
-      await this.playAnswer(result, endedAt, active.context, reply);
+      if (!text || this.view?.dialog) return;
+
+      reply.audio = new VoicePlayback(context, signal);
+      await reply.audio.play(
+        text,
+        () => this.update({ phase: 'speaking' }),
+        (output) => metric('first-output', endedAt, output, reply.toolObserved),
+      );
     } catch (error) {
       if (!signal.aborted)
         this.fail(
@@ -304,24 +294,9 @@ export class VoiceConversation {
     } finally {
       if (this.reply === reply) {
         this.reply = undefined;
-        this.update({ processing: false, speaking: false });
+        this.update({ phase: 'listening' });
       }
     }
-  }
-
-  private async playAnswer(
-    result: VoiceReceipt,
-    endedAt: number,
-    context: AudioContext,
-    reply: SpokenReply,
-  ) {
-    if (result.status === 'uncertain') return this.fail(uncertainTurn);
-    if (result.status !== 'completed')
-      return this.fail(
-        'The bot did not finish this voice turn. Check the conversation before trying again.',
-      );
-    const text = speakableText(result.reply ?? '');
-    if (text && !this.view?.dialog) await this.play(text, endedAt, context, reply);
   }
 
   private async readAnswer(utterance: string, receipt: VoiceReceipt, signal: AbortSignal) {
@@ -335,20 +310,13 @@ export class VoiceConversation {
       );
       if (next.turn_id !== receipt.turn_id) throw new Error('Voice receipt changed');
     }
-    return next;
-  }
-
-  private async play(text: string, endedAt: number, context: AudioContext, reply: SpokenReply) {
-    const audio = new VoicePlayback(context);
-    reply.audio = audio;
-    await audio.play(
-      text,
-      () => this.update({ speaking: true, processing: false }),
-      (output) => {
-        if (this.active?.context === context)
-          metric('first-output', endedAt, output, reply.toolObserved);
-      },
-    );
+    signal.throwIfAborted();
+    if (next.status === 'uncertain') return this.fail(uncertainTurn);
+    if (next.status !== 'completed')
+      return this.fail(
+        'The bot did not finish this voice turn. Check the conversation before trying again.',
+      );
+    return speakableText(next.reply ?? '');
   }
 
   stopReply = (interruptedAt = performance.now()) => {
@@ -362,8 +330,7 @@ export class VoiceConversation {
       );
     }
     this.update({
-      processing: false,
-      speaking: false,
+      phase: 'listening',
       notice: 'Reply audio stopped. Bot turns and tool actions are not canceled.',
     });
   };
@@ -385,7 +352,7 @@ export class VoiceConversation {
 
   private pause(phase: VoicePhase, notice: string) {
     this.release();
-    this.update({ phase, notice, processing: false, speaking: false });
+    this.update({ phase, notice });
   }
 
   private fail(message: string) {
@@ -398,13 +365,13 @@ export class VoiceConversation {
       this.unconfirmed ? 'Voice is muted. Resume to check whether the last message was sent.' : '',
     );
 
-  disconnect = () => {
+  private disconnect() {
     if (['off', 'consent', 'disconnected', 'muted'].includes(this.state.phase)) return;
     this.pause(
       'disconnected',
       'Voice disconnected. No voice message will be resent and no reply audio will replay.',
     );
-  };
+  }
 
   end = () => {
     this.dispose();

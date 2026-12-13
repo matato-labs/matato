@@ -149,7 +149,6 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
   const {
     messages: _messages,
     partial: _partial,
-    tool_running: _toolRunning,
     ...fields
   } = viewSnapshot({ ...next, messages: [], partial: { blocks: {} }, tools: {} }, hints);
   const change: SessionChange = {
@@ -160,11 +159,10 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
     ),
   };
 
-  if (
-    (next.tools !== previous.tools || next.status !== previous.status) &&
-    toolRunning(previous) !== toolRunning(next)
-  )
-    change.fields!.tool_running = toolRunning(next);
+  if (next.tools !== previous.tools || next.status !== previous.status) {
+    const running = toolRunning(next);
+    if (running !== toolRunning(previous)) change.fields!.tool_running = running;
+  }
 
   if (next.messages !== previous.messages) {
     if (next.messages.length < previous.messages.length)

@@ -18,7 +18,7 @@ function audioDevices() {
       onLine: { value: true },
     }),
   );
-  const stopAudio = vi.fn();
+  const playing = new Set<{ onended: (() => void) | null }>();
   let emit: ((event: object) => void) | undefined;
   class Worklet {
     port = { onmessage: null as ((event: object) => void) | null, close: vi.fn() };
@@ -48,7 +48,17 @@ function audioDevices() {
       return { duration: size / rate, getChannelData: () => data };
     }
     createBufferSource() {
-      return { start() {}, stop: stopAudio, connect() {}, disconnect() {} };
+      return {
+        onended: null,
+        start() {
+          playing.add(this);
+        },
+        stop() {},
+        connect() {},
+        disconnect() {
+          playing.delete(this);
+        },
+      };
     }
   }
   vi.stubGlobal('AudioContext', Context);
@@ -62,7 +72,7 @@ function audioDevices() {
   }
   return {
     stop,
-    stopAudio,
+    playing,
     microphone,
     speech: () => frames(0.06, 20),
     silence: () => frames(0, 27),
@@ -72,20 +82,6 @@ function audioDevices() {
 async function startVoice() {
   fireEvent.click(button('Open live voice'));
   await act(async () => fireEvent.click(button('Start voice')));
-}
-
-function bufferedAudio(signal?: AbortSignal | null) {
-  return new Response(
-    new ReadableStream<Uint8Array>({
-      start(stream) {
-        stream.enqueue(new Uint8Array(4800).fill(20));
-        signal?.addEventListener('abort', () => stream.error(new Error('Audio canceled')), {
-          once: true,
-        });
-      },
-    }),
-    { headers: { 'content-type': 'application/octet-stream' } },
-  );
 }
 
 it('interrupts audio and accepts the next voice message without canceling bot work or approving a tool', async () => {
@@ -104,7 +100,11 @@ it('interrupts audio and accepts the next voice message without canceling bot wo
       if (submissions.length === 2) return new Promise(() => {});
       return Response.json({ turn_id: '1', status: 'completed', reply: 'You could go to Berlin.' });
     }
-    if (path.endsWith('/live-playback')) return bufferedAudio(init?.signal);
+    // A second of PCM arrives faster than playback. Interrupt with unscheduled audio left.
+    if (path.endsWith('/live-playback'))
+      return new Response(new Uint8Array(48_000).fill(20), {
+        headers: { 'content-type': 'application/octet-stream' },
+      });
     return new Response(null, { status: 204 });
   });
   vi.stubGlobal('fetch', request);
@@ -112,13 +112,17 @@ it('interrupts audio and accepts the next voice message without canceling bot wo
   await startVoice();
   devices.speech();
   devices.silence();
-  expect(await panel().findByText('Speaking')).toBeTruthy();
+  await panel().findByText('Speaking');
+  await vi.waitFor(() => expect(devices.playing.size).toBe(4));
+  devices.playing.values().next().value!.onended?.();
+  await vi.waitFor(() => expect(devices.playing.size).toBe(4));
   devices.speech();
-  expect(devices.stopAudio).toHaveBeenCalledOnce();
+  expect(devices.playing.size).toBe(0);
   expect(devices.stop).not.toHaveBeenCalled();
   expect(panel().getByRole('status').textContent).toContain('tool actions are not canceled');
   devices.silence();
   await panel().findByText(/Processing · Speak/);
+  expect(devices.playing.size).toBe(0);
   expect(submissions).toEqual(['Where can we go?', 'Book that trip.']);
 
   act(() =>

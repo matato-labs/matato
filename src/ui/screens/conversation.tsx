@@ -65,17 +65,15 @@ const ConversationTranscript = memo(function ConversationTranscript({
   view,
   readOnly,
   visible,
-  speechEnabled,
   ...transcriptProps
 }: {
   view: SessionView;
   avatarRef?: string | null;
   readOnly: boolean;
   visible: boolean;
-  speechEnabled: boolean;
 } & TranscriptHistory) {
   return (
-    <Transcript view={view} visible={visible} speechEnabled={speechEnabled} {...transcriptProps}>
+    <Transcript view={view} visible={visible} {...transcriptProps}>
       {!readOnly && <SessionNotices view={view} />}
     </Transcript>
   );
@@ -206,7 +204,6 @@ function ConversationContent({
 }: ConversationProps) {
   const state = useConversation(id, onMetadata, readOnly);
   const { session, view, action } = state;
-  const supported = !window.desktop;
   const live = session.connection === 'live';
   const voice = useLiveVoice(id, session.snapshot?.view, live, visible && !readOnly);
   useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, visible && !!view, onRead);
@@ -219,9 +216,8 @@ function ConversationContent({
       <ConversationTranscript
         avatarRef={avatarRef}
         view={view}
-        speechEnabled={voice.state.phase === 'off'}
         readOnly={readOnly}
-        visible={visible}
+        visible={visible && !voice.panel}
         start={session.snapshot?.history?.start ?? 0}
         loadOlder={session.loadOlder}
         loadingOlder={session.loadingOlder}
@@ -249,7 +245,7 @@ function ConversationContent({
           name={name}
           bots={bots}
           visible={visible}
-          liveVoice={supported ? { ...voice, live } : undefined}
+          liveVoice={voice}
         />
       )}
     </>

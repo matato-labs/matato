@@ -93,7 +93,8 @@ export function registerVoiceTurns(app: HttpApp, sessions: Sessions) {
       const deadline = AbortSignal.timeout(20_000);
       waiting++;
       try {
-        await sessions.waitTurn(turn.id, { signal: AbortSignal.any([client, deadline]) });
+        const signal = AbortSignal.any([client, deadline]);
+        return c.json(receipt(await sessions.waitTurn(turn.id, { signal })));
       } catch {
         if (client.aborted) throw new ApiError(408, 'Voice status request cancelled.');
         if (!deadline.aborted)

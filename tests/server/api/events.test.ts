@@ -84,7 +84,9 @@ test('voice uses the same transcript and approval across reconnect, duplicate de
   const path = `/api/ui/sessions/${session.id}`;
   const key = '20a0f343-e888-4ac4-8288-75103f1a2c83';
   const voice = `${path}/voice/${key}`;
-  const submit = (message: string) => bed.request(voice, { method: 'PUT', json: { message } });
+  const followUp = `${path}/voice/03c35596-f072-4543-9712-8735988c45b1`;
+  const submit = (message: string, url = voice) =>
+    bed.request(url, { method: 'PUT', json: { message } });
 
   await submitPrompt(bed, session.id, 'Plan a trip to Berlin.');
   const events = await bed.events(session.id);
@@ -116,6 +118,12 @@ test('voice uses the same transcript and approval across reconnect, duplicate de
   expect(await reconnected.waitFor((frame) => frame.type === 'snapshot')).toMatchObject({
     view: { dialog: { id: 'booking' }, tool_running: true },
   });
+  // The dialog can open after capture, before a new voice request reaches the server.
+  const blocked = await submit('Yes.', followUp);
+  expect(blocked.status).toBe(409);
+  expect(await blocked.json()).toMatchObject({ error: expect.stringContaining('pending request') });
+  expect((await bed.request(followUp)).status).toBe(404);
+
   const response = await bed.request(`${path}/respond`, {
     method: 'POST',
     json: { type: 'extension_ui_response', id: 'booking', confirmed: true },
@@ -126,14 +134,7 @@ test('voice uses the same transcript and approval across reconnect, duplicate de
     status: 'completed',
     reply: 'The Berlin booking is confirmed.',
   });
-  expect(
-    (
-      await bed.request(`${path}/voice/03c35596-f072-4543-9712-8735988c45b1`, {
-        method: 'PUT',
-        json: { message: 'When do we leave?' },
-      })
-    ).status,
-  ).toBe(202);
+  expect((await submit('When do we leave?', followUp)).status).toBe(202);
   await submitPrompt(bed, session.id, 'Give me a text summary.');
   await reconnected.waitFor(
     (frame) =>

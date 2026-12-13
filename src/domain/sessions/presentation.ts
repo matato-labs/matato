@@ -1,5 +1,6 @@
 import type { MessageBlock, SessionView as UiSessionView } from '../../shared/apiTypes.ts';
 
+import { activeStatuses } from './state.ts';
 import type { ContentBlock, DialogRequest, Message, SessionView } from './types.ts';
 
 export type Hints = {
@@ -69,7 +70,7 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
 
 export function toolRunning(view: SessionView) {
   return (
-    ['working', 'waiting_for_input', 'retrying', 'compacting'].includes(status(view.status)) &&
+    activeStatuses.includes(view.status) &&
     Object.values(view.tools).some((tool) => tool.status === 'running')
   );
 }

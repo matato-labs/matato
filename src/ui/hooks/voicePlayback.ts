@@ -1,57 +1,22 @@
-import { maxSpeechPcmBytes, speechPcmRate, speechPcmType } from '../../shared/speech.ts';
+import { checkedPcm, speechPcmRate, speechPcmType } from '../../shared/speech.ts';
 import { responseError } from '../apiRequest.ts';
 import { speechChunks } from './speechChunks.ts';
 
 const blockBytes = (speechPcmRate * 2) / 10;
-const maxLead = 0.35;
+const maxQueuedBlocks = 4;
 
-function wait(ms: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  return new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      signal.removeEventListener('abort', abort);
-      resolve();
-    }, ms);
-    function abort() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    signal.addEventListener('abort', abort, { once: true });
-  });
-}
-
-class PcmBlocks {
-  private buffer = new Uint8Array(blockBytes);
-  private offset = 0;
-
-  *append(value: Uint8Array) {
-    for (let start = 0; start < value.length;) {
-      const size = Math.min(this.buffer.length - this.offset, value.length - start);
-      this.buffer.set(value.subarray(start, start + size), this.offset);
-      start += size;
-      this.offset += size;
-      if (this.offset !== this.buffer.length) continue;
-      yield this.buffer;
-      this.buffer = new Uint8Array(blockBytes);
-      this.offset = 0;
-    }
+/** The player copies each block into an AudioBuffer before requesting the next one. */
+function* fillBlocks(buffer: Uint8Array, value: Uint8Array, offset: number) {
+  for (let start = 0; start < value.length;) {
+    const size = Math.min(buffer.length - offset, value.length - start);
+    buffer.set(value.subarray(start, start + size), offset);
+    start += size;
+    offset += size;
+    if (offset !== buffer.length) continue;
+    yield buffer;
+    offset = 0;
   }
-
-  tail() {
-    return this.buffer.subarray(0, this.offset);
-  }
-}
-
-async function* readPcm(reader: ReadableStreamDefaultReader<Uint8Array>) {
-  let bytes = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    if (bytes > maxSpeechPcmBytes) throw new Error('Voice audio exceeds its limit');
-    yield value;
-  }
-  if (!bytes || bytes % 2) throw new Error('Incomplete voice audio');
+  return offset;
 }
 
 async function* pcmBlocks(text: string, signal: AbortSignal) {
@@ -67,12 +32,16 @@ async function* pcmBlocks(text: string, signal: AbortSignal) {
   if (!response.body || response.headers.get('content-type') !== speechPcmType)
     throw new Error('Unsupported voice audio');
 
-  const reader = response.body.getReader();
-  const packed = new PcmBlocks();
+  const reader = checkedPcm(response.body, signal).getReader();
+  const buffer = new Uint8Array(blockBytes);
+  let offset = 0;
   try {
-    for await (const bytes of readPcm(reader)) yield* packed.append(bytes);
-    const tail = packed.tail();
-    if (tail.length) yield tail;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      offset = yield* fillBlocks(buffer, value, offset);
+    }
+    if (offset) yield buffer.subarray(0, offset);
   } finally {
     void reader.cancel().catch(() => {});
   }
@@ -103,29 +72,36 @@ export function watchVoiceOutput(
 }
 
 export class VoicePlayback {
-  private readonly controller = new AbortController();
   private readonly sources = new Set<AudioBufferSourceNode>();
+  private advanced?: () => void;
   private next = 0;
   private voiced = false;
 
-  constructor(private readonly context: AudioContext) {}
+  constructor(
+    private readonly context: AudioContext,
+    private readonly signal: AbortSignal,
+  ) {}
 
   async play(text: string, speaking: () => void, output: (at: number) => void) {
     for (const phrase of speechChunks(text)) await this.playPhrase(phrase, speaking, output);
-    while (this.sources.size) await wait(25, this.controller.signal);
+    await this.drainTo(0);
   }
 
   private async playPhrase(phrase: string, speaking: () => void, output: (at: number) => void) {
-    const { signal } = this.controller;
+    const { signal } = this;
     for await (const bytes of pcmBlocks(phrase, signal)) {
-      await this.reserve();
+      await this.drainTo(maxQueuedBlocks - 1);
       signal.throwIfAborted();
       this.schedule(bytes, speaking, output);
     }
   }
 
-  private async reserve() {
-    while (this.next > this.context.currentTime + maxLead) await wait(25, this.controller.signal);
+  // A single producer waits for playback or cancellation, never a polling timer.
+  private async drainTo(limit: number) {
+    while (this.sources.size > limit)
+      await new Promise<void>((resolve) => {
+        this.advanced = resolve;
+      });
   }
 
   private schedule(bytes: Uint8Array, speaking: () => void, output: (at: number) => void) {
@@ -145,6 +121,7 @@ export class VoicePlayback {
     node.onended = () => {
       node.disconnect();
       this.sources.delete(node);
+      this.advanced?.();
     };
     const start = Math.max(this.next, this.context.currentTime + 0.025);
     node.start(start);
@@ -152,25 +129,20 @@ export class VoicePlayback {
     if (!this.voiced && nonSilent >= 0) {
       this.voiced = true;
       speaking();
-      watchVoiceOutput(
-        this.context,
-        start + nonSilent / speechPcmRate,
-        this.controller.signal,
-        output,
-      );
+      watchVoiceOutput(this.context, start + nonSilent / speechPcmRate, this.signal, output);
     }
   }
 
   stop() {
     const at = this.context.currentTime;
     const hadAudio = this.voiced && this.sources.size > 0;
-    this.controller.abort();
     for (const source of this.sources) {
       source.onended = null;
       source.stop();
       source.disconnect();
     }
     this.sources.clear();
+    this.advanced?.();
     return hadAudio ? at : null;
   }
 }
