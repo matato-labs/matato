@@ -6,7 +6,8 @@ import { expect, it, vi } from 'vitest';
 
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
 import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
-import { seedSession } from '../../support/ui/socket.ts';
+import { snapshot, view } from '../../support/ui/fixtures.ts';
+import { controlSession, seedSession } from '../../support/ui/socket.ts';
 
 function microphone() {
   const stopTrack = vi.fn();
@@ -132,6 +133,14 @@ it('releases a microphone granted after cancellation without uploading audio', a
   await userEvent.click(screen.getByRole('button', { name: 'Cancel dictation' }));
   await act(async () => grant());
   expect(mic.stopTrack).toHaveBeenCalledOnce();
+  const voice = liveAudio();
+  voice.getUserMedia.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+  await click('Open live voice');
+  await click('Start voice');
+  expect(screen.getByText(/Microphone access was denied/)).toBeTruthy();
+  fireEvent.click(button('Resume voice'));
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  await vi.waitFor(() => expect(voice.stopTrack).toHaveBeenCalledOnce());
   expect(screen.getByRole('button', { name: 'Dictate' })).toBeTruthy();
   expect(response.request).not.toHaveBeenCalled();
 });
@@ -161,4 +170,205 @@ it('stops at two minutes and refuses to upload a recording over 10 MiB', async (
   expect(screen.getByRole('alert').textContent).toMatch(/10 MiB/);
   expect(response.request).toHaveBeenCalledOnce();
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);
+});
+
+const button = (name: string) => screen.getByRole('button', { name });
+const click = (name: string) => act(async () => fireEvent.click(button(name)));
+
+function liveAudio() {
+  const mic = microphone();
+  const stop = vi.fn();
+  const start = vi.fn();
+  const port = { onmessage: vi.fn(), close: vi.fn() };
+  class Worklet {
+    port = port;
+    connect = vi.fn();
+    disconnect = vi.fn();
+  }
+  let suspend: () => void;
+  class Context extends EventTarget {
+    sampleRate = 48_000;
+    currentTime = 1;
+    state: AudioContextState = 'running';
+    constructor() {
+      super();
+      suspend = () => {
+        this.state = 'suspended';
+        this.dispatchEvent(new Event('statechange'));
+      };
+    }
+    audioWorklet = { addModule: vi.fn() };
+    resume = vi.fn(async () => {});
+    close = async () => {};
+    createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: vi.fn() });
+    createBufferSource = () => ({ start, stop, connect: vi.fn(), disconnect: vi.fn() });
+    createBuffer = () => ({ duration: 0.1, getChannelData: () => new Float32Array(2400) });
+  }
+  vi.stubGlobal('AudioContext', Context);
+  vi.stubGlobal('AudioWorkletNode', Worklet);
+
+  function frames(...levels: Array<number>) {
+    const pcm = new Int16Array(1024);
+    const send = (level: number) => port.onmessage({ data: { pcm, level } });
+    act(() => levels.forEach((level) => Array<number>(27).fill(level).forEach(send)));
+  }
+  function suspendAudio() {
+    act(suspend);
+  }
+  return { ...mic, start, stop, frames, suspendAudio };
+}
+
+it('interrupts streaming audio without stopping the bot or answering an approval', async () => {
+  const mic = liveAudio();
+  const socket = openConversation();
+  const { request } = pendingResponse();
+  const headers = { 'content-type': 'application/octet-stream' };
+  const audio = new Response(new Uint8Array(48_000).fill(20), { headers });
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'queued' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply: 'Berlin.' }))
+    .mockResolvedValueOnce(audio)
+    .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '2', status: 'queued' }));
+
+  await click('Open live voice');
+  await click('Start voice');
+  mic.frames(0.06, 0);
+  await screen.findByText('Speaking');
+  await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
+  mic.frames(0.06);
+  expect(mic.stop).toHaveBeenCalledTimes(4);
+  expect(mic.stopTrack).not.toHaveBeenCalled();
+  mic.frames(0);
+  await screen.findByText(/Processing · Speak/);
+  const calls = request.mock.calls;
+  expect(calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => init?.body)).toEqual([
+    '{"message":"Where?"}',
+    '{"message":"Book it."}',
+  ]);
+  const wait = calls.at(-1)!;
+  const queued_turns = [{ id: '2', message: 'Book it.' }];
+  const dialog = { id: 'booking', method: 'confirm' as const, title: 'Confirm booking?' };
+  for (const [sequence, current] of [view({ queued_turns }), view({ dialog })].entries()) {
+    const update = snapshot({ sequence: sequence + 2, view: current });
+    act(() => socket.emit({ type: 'snapshot', ...update }));
+    if (sequence === 0) expect(screen.getByText(/Voice message queued/)).toBeTruthy();
+    mic.frames(0.06, 0);
+  }
+  expect(screen.getByText(/Speech does not answer/)).toBeTruthy();
+  await click('Mute voice');
+  expect(calls.at(-1)).toBe(wait);
+  expect(wait[1]?.signal?.aborted).toBe(true);
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+  expect(button('Confirm')).toBeTruthy();
+  await click('End voice');
+  expect(document.activeElement).toBe(screen.getByRole('textbox'));
+});
+
+it('reads the lost receipt once on reconnect and ignores the stale acknowledgement', async () => {
+  const mic = liveAudio();
+  const sockets = controlSession();
+  const ui = render(<Conversation id="trip" onMetadata={() => {}} />, { wrapper: MemoryRouter });
+  act(() => sockets[0].emit({ type: 'snapshot', ...snapshot() }));
+  const { request, resolve } = pendingResponse();
+  request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
+  await click('Open live voice');
+  await click('Start voice');
+  mic.frames(0.06, 0);
+  await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
+  const [path, put] = request.mock.calls.at(-1)!;
+  vi.useFakeTimers();
+  act(() => sockets[0].close());
+  expect(put?.signal?.aborted).toBe(true);
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 2 }) }));
+  const receipt = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
+  request.mockResolvedValueOnce(Response.json(receipt));
+  await click('Resume voice');
+  expect(screen.getByText(/Voice message found/)).toBeTruthy();
+  await act(async () => resolve(Response.json(receipt)));
+  expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
+  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
+  ui.unmount();
+  expect(mic.stopTrack).toHaveBeenCalledTimes(2);
+});
+
+it.each([200, 404])(
+  'checks an unconfirmed send after hiding the tab (lookup %i)',
+  async (status) => {
+    const mic = liveAudio();
+    openConversation();
+    const { request } = pendingResponse();
+    request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
+    await click('Open live voice');
+    await click('Start voice');
+    mic.frames(0.06, 0);
+    await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
+    const [path, put] = request.mock.calls.at(-1)!;
+
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    for (const value of [true, false]) {
+      hidden.mockReturnValue(value);
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+    }
+    expect(put?.signal?.aborted).toBe(true);
+    expect(mic.stopTrack).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    const body = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
+    request.mockResolvedValueOnce(Response.json(body, { status }));
+    await click('Open live voice');
+    await click('Start voice');
+    expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
+    if (status === 404) {
+      expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
+      await click('Resume voice');
+    }
+    expect(screen.getByText('Listening')).toBeTruthy();
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
+  },
+);
+
+it('releases a microphone granted after audio suspends during setup', async () => {
+  const mic = liveAudio();
+  openConversation();
+  let grant!: () => void;
+  mic.getUserMedia.mockReturnValueOnce(
+    new Promise((resolve) => {
+      grant = () => resolve(mic.stream);
+    }),
+  );
+
+  await click('Open live voice');
+  await click('Start voice');
+  expect(screen.getByText('Starting microphone…')).toBeTruthy();
+  mic.suspendAudio();
+  expect(screen.getByText(/Audio was interrupted/)).toBeTruthy();
+  await act(async () => grant());
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+});
+
+it('releases the microphone and stops playback when the audio context suspends', async () => {
+  const mic = liveAudio();
+  openConversation();
+  const { request } = pendingResponse();
+  const headers = { 'content-type': 'application/octet-stream' };
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply: 'Berlin.' }))
+    .mockResolvedValueOnce(new Response(new Uint8Array(48_000).fill(20), { headers }));
+
+  await click('Open live voice');
+  await click('Start voice');
+  mic.frames(0.06, 0);
+  await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
+  mic.suspendAudio();
+  expect(mic.stop).toHaveBeenCalledTimes(4);
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+  expect(request.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+  await click('Resume voice');
+  expect(screen.getByText('Listening')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
 });

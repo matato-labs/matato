@@ -1,6 +1,7 @@
 import { SessionsService } from './service.ts';
 import { activeStatuses } from './state.ts';
 import { submitWebPrompt } from './webPrompt.ts';
+import { voicePrompts } from './voicePrompt.ts';
 import { withAgentDeletion } from './deletion.ts';
 
 import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
@@ -62,7 +63,7 @@ export {
   partialText,
 } from './state.ts';
 
-export { imageModelError, validateTurn } from './turns.ts';
+export { imageModelError, validateTurn, waitingStatuses } from './turns.ts';
 
 export { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 
@@ -295,6 +296,8 @@ function turnsApi(service: SessionsService) {
      * @throws An error if validation or durable admission fails.
      */
     submitTurn: service.submitTurn,
+
+    ...voicePrompts(service),
 
     /** Open the worker and accept an explicit chat message. */
     submitWebPrompt: (id: string, message: string, type: 'prompt' | 'follow_up' | 'steer') =>

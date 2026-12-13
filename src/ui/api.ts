@@ -20,6 +20,7 @@ import type {
   WebhookSecret,
 } from './apiTypes.ts';
 import { request } from './apiRequest.ts';
+import type { VoiceReceipt } from '../shared/speech.ts';
 
 const base = '/api/ui';
 
@@ -34,6 +35,14 @@ const secretPath = (key: string) =>
       : `${base}/secrets/${part(key)}`;
 
 export const api = {
+  voice(id: string, key: string, active: AbortSignal, data?: 'wait' | { message: string }) {
+    const path = `${base}/sessions/${part(id)}/voice/${part(key)}`;
+    const wait = data === 'wait';
+    const signal = AbortSignal.any([active, AbortSignal.timeout(wait ? 25_000 : 8000)]);
+    const options = { signal, redirect: 'error' as const };
+    if (data && !wait) return request<VoiceReceipt>(path, 'PUT', data, options);
+    return request<VoiceReceipt>(wait ? path + '?wait=1' : path, 'GET', undefined, options);
+  },
   webhooks: () => request<{ webhooks: Array<Webhook> }>(`${base}/webhooks`),
   createWebhook: (value: WebhookInput) => request<WebhookSecret>(`${base}/webhooks`, 'POST', value),
   updateWebhook: (id: string, value: Partial<Omit<WebhookInput, 'agent_id'>>) =>

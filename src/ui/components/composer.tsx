@@ -20,8 +20,7 @@ import {
 } from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
-import { DictationAction } from './composerDictation.tsx';
-import { useDictation } from '../hooks/useDictation.ts';
+import { DictationAction, VoicePanel, type LiveVoice } from './composerDictation.tsx';
 
 /**
  * Restore steering and follow-up messages before the current draft.
@@ -72,6 +71,7 @@ interface ComposerProps {
   attachments: AttachmentDraft;
   draft: string;
   appendTranscript: (text: string) => void;
+  voice?: LiveVoice;
   visible?: boolean;
   /**
    * Replace the editor text.
@@ -398,7 +398,7 @@ function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: Picker
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const attachments = useAttachmentControls(props.attachments, props.pending);
-  const dictation = useDictation(props.appendTranscript, props.visible ?? true);
+  const panel = props.voice;
   const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
   useLayoutEffect(() => {
     if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
@@ -418,6 +418,7 @@ export function Composer(props: ComposerProps) {
             return removed;
           }}
         />
+        {panel?.open && <VoicePanel {...panel} onEnd={() => input.current?.focus()} />}
         <form
           id="composer-form"
           className="relative"
@@ -462,7 +463,7 @@ export function Composer(props: ComposerProps) {
               onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}
               onKeyDown={keydown}
             />
-            <DictationAction dictation={dictation} />
+            {!panel?.open && <DictationAction {...props} />}
             <ComposerToolbar props={props} />
           </div>
         </form>

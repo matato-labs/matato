@@ -101,6 +101,7 @@ function ConversationComposer({
       draft={draft.draft}
       setDraft={draft.setDraft}
       appendTranscript={draft.appendTranscript}
+      voice={state.voice}
       visible={visible}
       pending={action.pending}
       send={state.send}
@@ -178,7 +179,7 @@ function ConversationContent({
   onRead,
   onMetadata,
 }: ConversationProps) {
-  const state = useConversation(id, onMetadata, readOnly);
+  const state = useConversation(id, onMetadata, readOnly, visible);
   const { session, view, action } = state;
   useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, visible && !!view, onRead);
 
@@ -201,7 +202,7 @@ function ConversationContent({
         avatarRef={avatarRef}
         view={view}
         readOnly={readOnly}
-        visible={visible}
+        visible={state.playback}
         start={session.snapshot?.history?.start ?? 0}
         loadOlder={session.loadOlder}
         loadingOlder={session.loadingOlder}

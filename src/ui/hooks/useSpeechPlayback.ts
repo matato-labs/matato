@@ -31,7 +31,7 @@ function chunkEnd(points: Array<string>, start: number) {
 
 // Prefer complete sentences, then complete words. Split an oversized word only
 // between Unicode code points.
-function* speechChunks(text: string) {
+export function* speechChunks(text: string) {
   const points = Array.from(text);
   let start = 0;
   while (start < points.length) {
@@ -43,15 +43,23 @@ function* speechChunks(text: string) {
 }
 
 async function fetchAudio(text: string, signal: AbortSignal) {
-  const response = await fetch('/api/ui/speech/playback', {
+  const response = await fetchSpeech(text, signal);
+  return response.blob();
+}
+
+export async function fetchSpeech(text: string, signal: AbortSignal, live = false) {
+  const path = live ? 'live-playback' : 'playback';
+  const accept = live ? 'application/octet-stream' : 'audio/*';
+  const response = await fetch(`/api/ui/speech/${path}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'audio/*', 'Content-Type': 'application/json' },
+    ...(live && { redirect: 'error' }),
+    headers: { Accept: accept, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
     signal,
   });
   if (!response.ok) throw responseError(await response.text(), response.status);
-  return response.blob();
+  return response;
 }
 
 /** A transcript owns one player. The conversation's session key also scopes its cleanup. */
@@ -131,5 +139,5 @@ export function useSpeechPlayback(visible: boolean) {
     if (visible) setReply((current) => (current?.id === id ? null : { id, text }));
   }
 
-  return { activeId: reply?.id ?? '', toggle };
+  return { activeId: reply?.id ?? '', available: visible, toggle };
 }

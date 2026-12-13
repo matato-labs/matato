@@ -297,8 +297,8 @@ function MessageActions({ item, playback }: { item: TextItem; playback: SpeechPl
   const active = playback.activeId === item.id;
   const copy = item.text && <CopyButton text={item.text} />;
   const speech = useMemo(
-    () => (item.completedReply ? speakableText(item.text) : ''),
-    [item.completedReply, item.text],
+    () => (item.completedReply && playback.available ? speakableText(item.text) : ''),
+    [item.completedReply, item.text, playback.available],
   );
 
   return (

@@ -1,6 +1,8 @@
+type SpeechAudio = Promise<ReadableStream<Uint8Array>>;
+
 export interface SpeechGateway {
   transcribe(key: string, file: File, signal: AbortSignal): Promise<string>;
-  speak(key: string, text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
+  speak(key: string, text: string, signal: AbortSignal, live: boolean): SpeechAudio;
 }
 
 export class SpeechError extends Error {
@@ -68,8 +70,8 @@ export function createSpeechService(options: SpeechOptions) {
     transcribe(file: File, signal: AbortSignal) {
       return run(signal, (key, active) => options.gateway.transcribe(key, file, active));
     },
-    speak(text: string, signal: AbortSignal) {
-      return run(signal, (key, active) => options.gateway.speak(key, text, active));
+    speak(text: string, signal: AbortSignal, live = false) {
+      return run(signal, (key, active) => options.gateway.speak(key, text, active, live));
     },
     close() {
       shutdown.abort();

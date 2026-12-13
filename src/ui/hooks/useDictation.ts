@@ -64,10 +64,11 @@ function collectAudio(
   });
 }
 
-async function transcribe(audio: Blob, signal: AbortSignal) {
+export async function transcribe(audio: Blob, signal: AbortSignal, allowEmpty = false) {
   const response = await fetch('/api/ui/speech/transcriptions', {
     method: 'POST',
     credentials: 'same-origin',
+    redirect: 'error',
     headers: { Accept: 'application/json', 'Content-Type': audio.type },
     body: audio,
     signal,
@@ -75,6 +76,7 @@ async function transcribe(audio: Blob, signal: AbortSignal) {
   if (!response.ok) throw responseError(await response.text(), response.status);
   const result = (await response.json()) as { text?: string };
   const text = typeof result?.text === 'string' ? result.text.trim() : '';
+  if (allowEmpty) return text;
   if (!text) throw new RecordingError('No speech was recognized. Try dictating again.');
   return text;
 }

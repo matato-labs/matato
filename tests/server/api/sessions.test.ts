@@ -216,6 +216,13 @@ test('a Pi process crash becomes a visible conversation failure', async ({ bed, 
   await expect
     .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.status)
     .toBe('stopped');
+
+  const voice = `${path}/voice/${crypto.randomUUID()}`;
+  const blocked = await bed.request(voice, { method: 'PUT', json: { message: 'Try again.' } });
+  expect(blocked.status).toBe(409);
+  expect(await blocked.text()).toContain('uncertain');
+  expect((await bed.request(voice)).status).toBe(404);
+  expect(promptsFor(bed, session.id)).toHaveLength(1);
   expect((await bed.json<Snapshot>(`${path}/snapshot`)).view.messages).toEqual([]);
 });
 
@@ -261,16 +268,18 @@ test('invalid and missing-session commands never start Pi', async ({ bed, expect
   expect(bed.pi.records()).toEqual([]);
 });
 
-test('an extension dialog resumes a pending turn through the response API', async ({
+test('voice shares the chat queue and cannot bypass a pending approval', async ({
   bed,
   expect,
 }) => {
   bed.pi.configure({
     turns: [
+      { text: 'Which city?' },
       {
         hold: true,
         text: 'The booking is confirmed.',
         events: [
+          { type: 'tool_execution_start', toolCallId: 'trip', toolName: 'book', args: {} },
           {
             type: 'extension_ui_request',
             id: 'booking',
@@ -279,6 +288,8 @@ test('an extension dialog resumes a pending turn through the response API', asyn
           },
         ],
       },
+      { text: 'At noon.' },
+      { text: 'Berlin at noon.' },
     ],
   });
   const { session } = await createConversation(bed);
@@ -288,9 +299,33 @@ test('an extension dialog resumes a pending turn through the response API', asyn
     json: { type: 'prompt', message: 'Book the trip.' },
   });
   expect(submitted.status).toBe(204);
+
+  const voice = `${path}/voice/${crypto.randomUUID()}`;
+  const next = `${path}/voice/${crypto.randomUUID()}`;
+  const submit = (message: string, url = voice) =>
+    bed.request(url, { method: 'PUT', json: { message } });
+  const events = await bed.events(session.id);
+  const first = await submit('Berlin.');
+  expect(first.status).toBe(202);
+  const { turn_id } = await first.json();
+  await events.waitFor((frame) => frame.type === 'change' && !!frame.change.fields?.tool_running);
+  events.close();
   await expect
     .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.dialog)
     .toMatchObject({ id: 'booking', title: 'Confirm booking?' });
+
+  const other = await createConversation(bed, { name: 'Other' });
+  expect((await bed.request(voice.replace(session.id, other.session.id))).status).toBe(404);
+  expect(await bed.json(voice)).toEqual({ turn_id, status: 'waiting' });
+  expect(await (await submit('Berlin.')).json()).toMatchObject({ turn_id });
+  expect((await submit('Other trip')).status).toBe(409);
+  expect((await submit('Yes', next)).status).toBe(409);
+  expect((await bed.request(next)).status).toBe(404);
+
+  const reconnected = await bed.events(session.id);
+  expect(await reconnected.waitFor((frame) => frame.type === 'snapshot')).toMatchObject({
+    view: { tool_running: true, dialog: { id: 'booking' } },
+  });
 
   const response = await bed.request(`${path}/respond`, {
     method: 'POST',
@@ -307,6 +342,16 @@ test('an extension dialog resumes a pending turn through the response API', asyn
     role: 'assistant',
     content: [{ type: 'text', text: 'The booking is confirmed.' }],
   });
+  const answer = { turn_id, status: 'completed', reply: 'The booking is confirmed.' };
+  expect(await bed.json(voice + '?wait=1')).toEqual(answer);
+  expect((await submit('When do we leave?', next)).status).toBe(202);
+  await submitPrompt(bed, session.id, 'Summarize in text.');
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.messages.length).toBe(8);
+  expect(promptsFor(bed, session.id)).toHaveLength(4);
+  const completed = await snapshot(bed, session.id);
+  await bed.restart();
+  expect((await snapshot(bed, session.id)).view.messages).toEqual(completed.view.messages);
+  expect(await bed.json(voice)).toEqual(answer);
 });
 
 test.concurrent('queued prompts can be removed and edited without cancelling another session or admitted work', async ({
