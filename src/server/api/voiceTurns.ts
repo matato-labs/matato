@@ -1,4 +1,4 @@
-import { capText, type Sessions, type Turn } from '../../domain/sessions/index.ts';
+import { capText, waitingStatuses, type Sessions, type Turn } from '../../domain/sessions/index.ts';
 import { voiceLimit, type VoiceReceipt } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
 import { ApiError } from './errors.ts';
@@ -52,7 +52,8 @@ export function registerVoiceTurns(app: HttpApp, sessions: Sessions) {
     };
 
     const turn = find();
-    if (!c.req.valid('query').wait) return c.json(receipt(turn));
+    if (!c.req.valid('query').wait || !waitingStatuses.includes(turn.status))
+      return c.json(receipt(turn));
     if (waiting >= 16) throw new ApiError(429, 'Too many voice status requests.');
 
     const client = c.req.raw.signal;

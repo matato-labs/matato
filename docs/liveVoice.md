@@ -14,7 +14,7 @@ Matato Pi detects pauses locally. It buffers audio in memory and saves no record
 
 Transcripts enter the normal chat queue. The Pi provider receives the same text and context as for typed prompts. Speech waits for the completed turn, including tools and approvals, to avoid reading incomplete Markdown or tentative output. PCM plays as it arrives. Long replies can have gaps between synthesis requests.
 
-After denial, allow microphone access in browser settings and resume. For speech errors check Voice settings, credentials and connectivity. A disconnect stops capture and playback. Resume after reconnect to check an unconfirmed message’s stored receipt without resending or replaying audio. Unsubmitted audio is lost. If the receipt is missing or the outcome uncertain, check the chat and external actions before continuing. Voice never retries uncertain tool actions.
+After denial, allow microphone access in browser settings and resume. For speech errors check Voice settings, credentials and connectivity. A disconnect stops capture and playback. Resume after reconnect, or start voice again in the same open conversation, to check an unconfirmed message’s stored receipt without resending or replaying audio. Unsubmitted audio is lost. If the receipt is missing or the outcome uncertain, check the chat and external actions before continuing. Voice never retries uncertain tool actions.
 
 ## Release verification
 

@@ -73,7 +73,6 @@ class Voice {
   }
 
   private suspend(phase: Phase, notice = '') {
-    if (phase === 'off') this.pending = undefined;
     this.reply?.stop();
     this.reply = undefined;
     this.active?.abort();
@@ -109,11 +108,15 @@ class Voice {
     if (this.state.phase === 'recording' && pause(view, this.state.turnId)) this.set('listening');
   }
 
+  private receiptFailure(error: Error) {
+    if (error instanceof ApiError && error.status === 404) this.pending = undefined;
+    this.suspend('error', 'Delivery unconfirmed. Nothing was resent. Check the chat.');
+  }
+
   private failure = (signal: AbortSignal) => (error: Error) => {
     if (signal.aborted) return;
     const { phase } = this.state;
-    if (this.pending && phase === 'starting')
-      return this.suspend('error', 'Delivery unconfirmed. Nothing was resent. Check the chat.');
+    if (this.pending && phase === 'starting') return this.receiptFailure(error);
     if (error instanceof ApiError && error.status < 500 && error.status !== 408)
       this.pending = undefined;
     const retry = 'Delivery unconfirmed. Resume voice to check the message without resending it.';
@@ -133,7 +136,16 @@ class Voice {
   private async start(signal: AbortSignal) {
     const context = new AudioContext({ sampleRate: 48_000 });
     signal.onabort = () => void context.close().catch(() => {});
-    await Promise.all([context.resume(), this.listen(context, signal)]);
+    const checkAudio = () => {
+      if (context.state !== 'running')
+        this.suspend('error', 'Audio was interrupted. Resume voice to continue.');
+    };
+    const resumeAudio = context.resume().then(() => {
+      if (signal.aborted) return;
+      context.addEventListener('statechange', checkAudio, { signal });
+      checkAudio();
+    });
+    await Promise.all([resumeAudio, this.listen(context, signal)]);
     if (!signal.aborted) this.set('listening', this.state.notice);
   }
 

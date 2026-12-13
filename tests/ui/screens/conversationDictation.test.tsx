@@ -185,11 +185,20 @@ function liveAudio() {
     connect = vi.fn();
     disconnect = vi.fn();
   }
-  class Context {
+  let suspend: () => void;
+  class Context extends EventTarget {
     sampleRate = 48_000;
     currentTime = 1;
+    state: AudioContextState = 'running';
+    constructor() {
+      super();
+      suspend = () => {
+        this.state = 'suspended';
+        this.dispatchEvent(new Event('statechange'));
+      };
+    }
     audioWorklet = { addModule: vi.fn() };
-    resume = vi.fn();
+    resume = vi.fn(async () => {});
     close = async () => {};
     createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: vi.fn() });
     createBufferSource = () => ({ start, stop, connect: vi.fn(), disconnect: vi.fn() });
@@ -203,7 +212,10 @@ function liveAudio() {
     const send = (level: number) => port.onmessage({ data: { pcm, level } });
     act(() => levels.forEach((level) => Array<number>(27).fill(level).forEach(send)));
   }
-  return { ...mic, start, stop, frames };
+  function suspendAudio() {
+    act(suspend);
+  }
+  return { ...mic, start, stop, frames, suspendAudio };
 }
 
 it('interrupts streaming audio without stopping the bot or answering an approval', async () => {
@@ -281,4 +293,82 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
   ui.unmount();
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);
+});
+
+it.each([200, 404])(
+  'checks an unconfirmed send after hiding the tab (lookup %i)',
+  async (status) => {
+    const mic = liveAudio();
+    openConversation();
+    const { request } = pendingResponse();
+    request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
+    await click('Open live voice');
+    await click('Start voice');
+    mic.frames(0.06, 0);
+    await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
+    const [path, put] = request.mock.calls.at(-1)!;
+
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    for (const value of [true, false]) {
+      hidden.mockReturnValue(value);
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+    }
+    expect(put?.signal?.aborted).toBe(true);
+    expect(mic.stopTrack).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    const body = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
+    request.mockResolvedValueOnce(Response.json(body, { status }));
+    await click('Open live voice');
+    await click('Start voice');
+    expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
+    if (status === 404) {
+      expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
+      await click('Resume voice');
+    }
+    expect(screen.getByText('Listening')).toBeTruthy();
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
+  },
+);
+
+it('releases a microphone granted after audio suspends during setup', async () => {
+  const mic = liveAudio();
+  openConversation();
+  let grant!: () => void;
+  mic.getUserMedia.mockReturnValueOnce(
+    new Promise((resolve) => {
+      grant = () => resolve(mic.stream);
+    }),
+  );
+
+  await click('Open live voice');
+  await click('Start voice');
+  expect(screen.getByText('Starting microphone…')).toBeTruthy();
+  mic.suspendAudio();
+  expect(screen.getByText(/Audio was interrupted/)).toBeTruthy();
+  await act(async () => grant());
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+});
+
+it('releases the microphone and stops playback when the audio context suspends', async () => {
+  const mic = liveAudio();
+  openConversation();
+  const { request } = pendingResponse();
+  const headers = { 'content-type': 'application/octet-stream' };
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply: 'Berlin.' }))
+    .mockResolvedValueOnce(new Response(new Uint8Array(48_000).fill(20), { headers }));
+
+  await click('Open live voice');
+  await click('Start voice');
+  mic.frames(0.06, 0);
+  await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
+  mic.suspendAudio();
+  expect(mic.stop).toHaveBeenCalledTimes(4);
+  expect(mic.stopTrack).toHaveBeenCalledOnce();
+  expect(request.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+  await click('Resume voice');
+  expect(screen.getByText('Listening')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
 });
