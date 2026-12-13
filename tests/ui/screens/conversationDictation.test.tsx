@@ -176,6 +176,20 @@ it('stops at two minutes and refuses to upload a recording over 10 MiB', async (
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => act(async () => fireEvent.click(button(name)));
 
+// Deliver the short clip on demand. Node 24.22 rejects a BYOB read larger
+// than the remaining bytes if the response has already closed.
+function shortAudio() {
+  const stream = new ReadableStream({
+    type: 'bytes',
+    pull(controller) {
+      controller.enqueue(new Uint8Array(960).fill(20));
+      controller.close();
+      controller.byobRequest?.respond(0);
+    },
+  });
+  return new Response(stream, { headers: { 'content-type': 'application/octet-stream' } });
+}
+
 function liveAudio() {
   const mic = microphone();
   const stop = vi.fn();
@@ -330,8 +344,7 @@ it('synthesizes a quick reply as one clip instead of splitting off its greeting'
   await click('Start voice');
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
-  const headers = { 'content-type': 'application/octet-stream' };
-  request.mockResolvedValueOnce(new Response(new Uint8Array(960).fill(20), { headers }));
+  request.mockResolvedValueOnce(shortAudio());
   const blocks = { 0: { type: 'text' as const, content: 'Of course. Take' } };
   const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
   vi.useFakeTimers();
@@ -421,9 +434,7 @@ it('plays only the matching turn’s opening sentence early and does not repeat 
   await click('Start voice');
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
-  const headers = { 'content-type': 'application/octet-stream' };
-  const audio = () => new Response(new Uint8Array(960).fill(20), { headers });
-  request.mockResolvedValueOnce(audio()).mockResolvedValueOnce(audio());
+  request.mockResolvedValueOnce(shortAudio()).mockResolvedValueOnce(shortAudio());
 
   let sequence = 1;
   function partial(turn_id: string, content: string) {
@@ -493,9 +504,7 @@ it('stops provisional speech for an approval without losing the final reply', as
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
   const wait = request.mock.calls[2][1]?.signal;
-  const headers = { 'content-type': 'application/octet-stream' };
-  const audio = () => new Response(new Uint8Array(960).fill(20), { headers });
-  request.mockResolvedValueOnce(audio()).mockResolvedValueOnce(audio());
+  request.mockResolvedValueOnce(shortAudio()).mockResolvedValueOnce(shortAudio());
 
   const blocks = { 0: { type: 'text' as const, content: 'I can help. First' } };
   const partial = { turn_id: '1', blocks };

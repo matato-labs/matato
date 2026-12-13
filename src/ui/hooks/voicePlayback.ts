@@ -91,6 +91,10 @@ export class VoiceReply {
     if (this.final) return;
     if (this.toolObserved || view.status === 'retrying') return this.cancelOpening();
 
+    this.previewBlock(view, fail);
+  }
+
+  private previewBlock(view: SessionView, fail: (error: Error) => void) {
     // Completion clears the blocks before the receipt arrives. Keep playing an
     // existing opening, but do not start a pending one from a stale snapshot.
     const block = Object.values(view.partial?.blocks ?? {}).find((part) => part.type === 'text');
@@ -99,7 +103,10 @@ export class VoiceReply {
       return;
     }
     if (view.partial?.turn_id !== this.turn.id) return this.cancelOpening();
-    const sentence = openingSentence(block.content);
+    this.previewSentence(openingSentence(block.content), fail);
+  }
+
+  private previewSentence(sentence: string | undefined, fail: (error: Error) => void) {
     if (this.started) {
       if (sentence !== this.opening) this.cancelOpening();
       return;
