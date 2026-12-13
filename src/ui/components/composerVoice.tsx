@@ -171,7 +171,7 @@ export function VoicePanel({
   return (
     <section aria-label="Live voice" className="mb-2 text-sm wrap-anywhere">
       <VoiceDetails liveVoice={liveVoice} view={view} />
-      <div className="ml-auto flex w-fit max-w-full flex-wrap items-center justify-end gap-1 rounded-lg bg-base-200 p-1">
+      <div className="flex w-full flex-wrap items-center justify-end gap-1 rounded-lg bg-base-200 p-1">
         <Action {...action} ref={microphone} aria-describedby="voice-details" onClick={toggle} />
         {hasReply && (
           <Action
