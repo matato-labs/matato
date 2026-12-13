@@ -1,11 +1,11 @@
 import { useLayoutEffect, useState } from 'react';
 
-import { voiceLimit, waitingForVoice, type VoiceReceipt } from '../../shared/speech.ts';
+import { waitingForVoice, type VoiceReceipt } from '../../shared/speech.ts';
 import { speakableText } from '../../shared/speakableText.ts';
 import { api } from '../api.ts';
 import { ApiError } from '../apiRequest.ts';
 import type { SessionView } from '../apiTypes.ts';
-import { transcribe } from './useDictation.ts';
+import { VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
 import type { useSession } from './useSession.ts';
 import { capture } from './voiceMicrophone.ts';
 import { VoiceReply } from './voicePlayback.ts';
@@ -16,7 +16,8 @@ const labels = {
   starting: 'Starting microphone…',
   listening: 'Listening',
   recording: 'Listening to your message…',
-  transcribing: 'Processing speech…',
+  transcribing: 'Finishing transcription…',
+  sending: 'Sending message…',
   processing: 'Processing · Speak to interrupt audio',
   speaking: 'Speaking',
   muted: 'Muted · Microphone and audio off',
@@ -25,7 +26,7 @@ const labels = {
 };
 
 type Phase = keyof typeof labels;
-type State = { phase: Phase; notice: string; turnId?: string };
+type State = { phase: Phase; notice: string; turnId?: string; transcript?: string };
 const off: State = { phase: 'off', notice: '' };
 const interrupted = 'Turn interrupted. Review the conversation before continuing with text.';
 const uncertain = 'Turn outcome uncertain. Review the conversation before continuing with text.';
@@ -38,7 +39,7 @@ function pause(view?: SessionView, turnId?: string) {
 }
 
 function problem(error: Error, phase: Phase) {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError || error instanceof VoiceLimitError) return error.message;
   if (['NotAllowedError', 'SecurityError'].includes(error?.name))
     return 'Microphone access was denied. Allow access, then resume voice or keep typing.';
   if (error?.name === 'NotFoundError') return 'No microphone found. Connect one and resume voice.';
@@ -60,6 +61,7 @@ class Voice {
   private view?: SessionView;
   private active?: AbortController;
   private reply?: VoiceReply;
+  private draft?: VoiceDraft;
   private pending?: string;
 
   constructor(
@@ -68,13 +70,14 @@ class Voice {
   ) {}
 
   private set(phase: Phase, notice = '', turnId = this.state.turnId) {
-    this.state = phase === 'off' ? off : { phase, notice, turnId };
+    this.state = phase === 'off' ? off : { phase, notice, turnId, transcript: this.draft?.text };
     this.publish(this.state);
   }
 
   private suspend(phase: Phase, notice = '') {
     this.reply?.stop();
     this.reply = undefined;
+    this.discardDraft();
     this.active?.abort();
     this.active = undefined;
     this.set(phase, notice);
@@ -103,9 +106,19 @@ class Voice {
 
   private observe(view?: SessionView) {
     if (view?.status === 'interrupted') return this.suspend('error', interrupted);
-    if (this.reply) this.reply.toolObserved ||= Boolean(view?.dialog || view?.tool_running);
-    if (view?.dialog && this.reply?.playing) this.stopReply();
-    if (this.state.phase === 'recording' && pause(view, this.state.turnId)) this.set('listening');
+    if (this.draft && pause(view, this.state.turnId)) {
+      this.discardDraft();
+      this.set('listening', 'Voice message not sent. Listening paused.');
+    }
+    const reply = this.reply;
+    if (!reply || !view) return;
+    if (view.dialog && reply.final) return this.stopReply();
+    reply.preview(view, this.failure(reply.abort.signal));
+  }
+
+  private discardDraft() {
+    this.draft?.cancel();
+    this.draft = undefined;
   }
 
   private receiptFailure(error: Error) {
@@ -160,28 +173,41 @@ class Voice {
     await capture(context, signal, {
       canListen: () =>
         !signal.aborted &&
-        !['starting', 'transcribing'].includes(this.state.phase) &&
+        !['starting', 'sending'].includes(this.state.phase) &&
         !pause(this.view, this.state.turnId),
+      interrupting: () => Boolean(this.reply),
       speechStart: (at) => {
         this.stopReply(at);
-        this.set('recording', this.state.notice);
+        this.draft ??= this.createDraft(context, signal);
+        this.draft.resume();
+        this.set('recording');
       },
-      utterance: (audio, at) =>
-        void this.submit(audio, at, context, signal).catch(this.failure(signal)),
+      segment: (audio) => this.draft?.segment(audio),
+      quiet: (at) => {
+        this.set('transcribing');
+        this.draft?.quiet(at);
+      },
       failed: (message) => {
         if (!signal.aborted) this.suspend('error', message);
       },
     });
   }
 
-  private async submit(audio: Blob, at: number, context: AudioContext, signal: AbortSignal) {
-    this.set('transcribing');
-    const upload = AbortSignal.any([signal, AbortSignal.timeout(65_000)]);
-    const message = await transcribe(audio, upload, true);
-    signal.throwIfAborted();
+  private createDraft(context: AudioContext, signal: AbortSignal) {
+    return new VoiceDraft(
+      () => this.set(this.state.phase),
+      (message, at) => {
+        this.discardDraft();
+        void this.submit(message, at, context, signal).catch(this.failure(signal));
+      },
+      (error) => this.suspend('error', problem(error, 'transcribing')),
+    );
+  }
+
+  private async submit(message: string, at: number, context: AudioContext, signal: AbortSignal) {
     if (this.view?.dialog) return this.set('listening', 'Not sent. Answer the request first.');
     if (!message) return this.set('listening', 'No speech recognized. Try speaking again.');
-    if (message.length > voiceLimit) return this.set('listening', 'Try a shorter voice message.');
+    this.set('sending');
 
     const key = crypto.randomUUID();
     this.pending = key;
@@ -189,12 +215,15 @@ class Voice {
     signal.throwIfAborted();
     this.pending = undefined;
     this.set('processing', '', receipt.turn_id);
-    this.reply = new VoiceReply(context, signal);
-    this.observe(this.view);
-    await this.answer(this.reply, key, receipt, at).catch(this.failure(this.reply.abort.signal));
+    const reply = new VoiceReply(context, signal, { id: receipt.turn_id, endedAt: at }, (phase) =>
+      this.set(phase),
+    );
+    this.reply = reply;
+    if (waitingForVoice.some((status) => receipt.status === status)) this.observe(this.view);
+    await this.answer(reply, key, receipt).catch(this.failure(reply.abort.signal));
   }
 
-  private async answer(reply: VoiceReply, key: string, receipt: VoiceReceipt, at: number) {
+  private async answer(reply: VoiceReply, key: string, receipt: VoiceReceipt) {
     const { signal } = reply.abort;
     let next = receipt;
     while (waitingForVoice.some((status) => next.status === status)) {
@@ -206,7 +235,7 @@ class Voice {
     if (next.status !== 'completed')
       return this.suspend('error', 'Turn unfinished. Check the chat before trying again.');
     const text = speakableText(next.reply ?? '');
-    if (text && !this.view?.dialog) await reply.play(text, at, () => this.set('speaking'));
+    if (!this.view?.dialog) await reply.finish(text);
     if (signal.aborted) return;
     this.reply = undefined;
     this.set('listening');

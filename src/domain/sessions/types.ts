@@ -311,6 +311,7 @@ export type SessionView = {
   interrupted: boolean;
   messages: Array<Message>;
   partial: {
+    turn_id?: string;
     blocks: Record<number, { type: 'text' | 'thinking' | 'tool_call'; content: string }>;
   };
   tools: Record<string, ToolView>;

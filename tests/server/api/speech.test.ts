@@ -89,7 +89,7 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   expect(await file.bytes()).toEqual(Uint8Array.of(0, 128, 255));
   expect(await requests[1].json()).toEqual({
     model: 'gpt-4o-mini-tts',
-    voice: 'ballad',
+    voice: 'echo',
     input: text,
     response_format: 'wav',
   });
@@ -112,7 +112,7 @@ test('live playback forwards PCM before the provider finishes and cancels the re
   expect(audio.headers.has('x-provider-secret')).toBe(false);
   expect(await audio.body!.getReader().read()).toEqual({ value: frame, done: false });
   const sent = await new Request(...bed.provider.mock.calls[0]).json();
-  expect(sent).toMatchObject({ response_format: 'pcm', input: 'Read now.' });
+  expect(sent).toMatchObject({ voice: 'echo', response_format: 'pcm', input: 'Read now.' });
   client.abort();
   await expect.poll(() => cancel.mock.calls.length).toBe(1);
 });

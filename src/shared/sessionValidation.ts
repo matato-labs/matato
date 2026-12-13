@@ -195,6 +195,7 @@ function tool(value: Json | undefined): void {
 
 function partial(value: Json | undefined, incremental: boolean): void {
   const item = object(value);
+  if (item.turn_id !== undefined) text(item.turn_id);
   if (item.reset !== undefined) boolean(item.reset);
 
   for (const [index, entry] of Object.entries(object(item.blocks))) {

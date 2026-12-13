@@ -31,7 +31,7 @@ export function DictationAction(props: {
   voice?: LiveVoice;
 }) {
   const dictation = useDictation(props.appendTranscript, props.visible ?? true);
-  const offer = !window.desktop && props.visible !== false && props.voice?.controls.offer;
+  const offer = props.visible !== false && props.voice?.controls.offer;
   const { phase } = dictation;
   const { label, icon, message } = states[phase];
   return (
@@ -78,18 +78,26 @@ function VoiceDetails(props: LiveVoice) {
   if (phase === 'consent')
     return (
       <p id="voice-details" className="mb-2 text-muted">
-        OpenAI receives recordings of spoken messages and text of bot replies. Spoken messages
-        appear in this chat. Matato Pi does not save recordings.
+        OpenAI transcribes your speech as you talk and reads bot replies aloud. Replies can start
+        before the bot finishes writing. Pause to send your message to the chat. Matato Pi does not
+        save recordings.
       </p>
     );
   return (
     <div id="voice-details" role="status">
+      <p className="mb-1 text-muted">{status}</p>
+      {props.transcript && (
+        <div className="mb-2 flex max-h-15 flex-col justify-end overflow-hidden">
+          <p className="shrink-0">{props.transcript}</p>
+        </div>
+      )}
       <div className="sr-only">
-        <p>{status}</p>
         {phase === 'disconnected' && live && <p>Connection restored. Resume voice to continue.</p>}
         <p>{botStatus(props)}</p>
       </div>
-      {notice && <p className={phase === 'error' ? 'mb-2 text-error' : 'sr-only'}>{notice}</p>}
+      {notice && (
+        <p className={phase === 'error' ? 'mb-2 text-error' : 'mb-2 text-muted'}>{notice}</p>
+      )}
     </div>
   );
 }

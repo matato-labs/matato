@@ -1,6 +1,43 @@
 import { snapshot } from '../../support/bots/fixtures.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 
+test('streams partial speech with the same turn ID as the voice receipt', async ({
+  bed,
+  expect,
+}) => {
+  const delta = 'Here is the plan. First';
+  bed.pi.configure({
+    turns: [
+      {
+        hold: true,
+        events: [
+          {
+            type: 'message_update',
+            assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta },
+          },
+        ],
+      },
+    ],
+  });
+  const { session } = await createConversation(bed);
+  const events = await bed.events(session.id);
+  await events.waitFor((frame) => frame.type === 'snapshot');
+  const path = `/api/ui/sessions/${session.id}`;
+  const message = 'Plan a trip.';
+  const response = await bed.request(`${path}/voice/${crypto.randomUUID()}`, {
+    method: 'PUT',
+    json: { message },
+  });
+  const { turn_id } = (await response.json()) as { turn_id: string };
+  const update = await events.waitFor(
+    (frame) => frame.type === 'change' && Boolean(frame.change.partial?.blocks[0]),
+  );
+  const partial = { turn_id, blocks: { 0: { type: 'text', content: delta } } };
+  expect(update).toMatchObject({ change: { partial } });
+  expect((await snapshot(bed, session.id)).view.partial).toMatchObject(partial);
+  await bed.request(`${path}/command`, { method: 'POST', json: { type: 'abort' } });
+});
+
 test('completed voice receipts remain available when all long poll slots are in use', async ({
   bed,
   expect,

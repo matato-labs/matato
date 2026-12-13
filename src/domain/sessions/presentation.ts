@@ -91,6 +91,7 @@ export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
         : { role: 'hidden' },
     ),
     partial: {
+      turn_id: view.partial.turn_id,
       blocks: Object.fromEntries(
         Object.entries(view.partial.blocks).filter(([, value]) => value.type !== 'tool_call'),
       ),
