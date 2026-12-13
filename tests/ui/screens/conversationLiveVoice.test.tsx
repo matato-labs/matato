@@ -158,7 +158,13 @@ it('interrupts audio and accepts the next voice message without canceling bot wo
       },
     }),
   );
+  expect(panel().queryByRole('heading')).toBeNull();
   expect(panel().getByRole('status').textContent).toContain('Speech does not answer');
+  expect(
+    panel()
+      .getAllByRole('button')
+      .map((item) => item.getAttribute('aria-label')),
+  ).toEqual(['Mute voice', 'Stop reply audio', 'End voice']);
   devices.speech();
   devices.silence();
   expect(request.mock.calls).toHaveLength(count);

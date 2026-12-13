@@ -119,19 +119,23 @@ function VoiceDetails({
   const bot = botStatus(view);
   if (state.phase === 'consent')
     return (
-      <p className="text-muted">
+      <p id="voice-details" className="mb-2 text-muted">
         OpenAI receives recordings of spoken messages and text of bot replies. Spoken messages
         appear in this chat. Matato Pi does not save recordings.
       </p>
     );
   return (
-    <div role="status" className="text-muted">
-      <p>{voiceStatus(state, view)}</p>
-      {state.notice && <p>{state.notice}</p>}
-      {state.phase === 'disconnected' && live && (
-        <p>Connection restored. Resume voice to continue.</p>
+    <div id="voice-details" role="status">
+      <div className="sr-only">
+        <p>{voiceStatus(state, view)}</p>
+        {state.phase === 'disconnected' && live && (
+          <p>Connection restored. Resume voice to continue.</p>
+        )}
+        {bot && <p>{bot}</p>}
+      </div>
+      {state.notice && (
+        <p className={state.phase === 'error' ? 'mb-2 text-error' : 'sr-only'}>{state.notice}</p>
       )}
-      {bot && <p>{bot}</p>}
     </div>
   );
 }
@@ -148,53 +152,6 @@ function microphoneAction({ state, live, voice }: Panel) {
   return { label: 'Mute voice', icon: MicOff, toggle: voice.mute };
 }
 
-function VoiceButtons({
-  liveVoice,
-  onEnd,
-  focus,
-}: {
-  liveVoice: Panel;
-  onEnd: () => void;
-  focus: () => void;
-}) {
-  const { state, voice } = liveVoice;
-  const consent = state.phase === 'consent';
-  const hasReply = state.phase === 'processing' || state.phase === 'speaking';
-  const { toggle, ...action } = microphoneAction(liveVoice);
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-1">
-      <Action
-        {...action}
-        onClick={() => {
-          focus();
-          toggle();
-        }}
-      />
-      {hasReply && (
-        <Action
-          label="Stop reply audio"
-          icon={VolumeX}
-          onClick={() => {
-            focus();
-            voice.stopReply();
-          }}
-        />
-      )}
-      {state.phase === 'error' && (
-        <ActionLink label="Voice settings" icon={Settings} to="/settings/voice" />
-      )}
-      <Action
-        label={consent ? 'Cancel voice' : 'End voice'}
-        icon={consent ? X : PhoneOff}
-        onClick={() => {
-          voice.end();
-          onEnd();
-        }}
-      />
-    </div>
-  );
-}
-
 export function VoicePanel({
   liveVoice,
   view,
@@ -204,22 +161,40 @@ export function VoicePanel({
   view: SessionView;
   onEnd: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const focus = () => heading.current?.focus();
-  useLayoutEffect(focus, []);
+  const { state, voice } = liveVoice;
+  const consent = state.phase === 'consent';
+  const hasReply = state.phase === 'processing' || state.phase === 'speaking';
+  const { toggle, ...action } = microphoneAction(liveVoice);
+  const microphone = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => microphone.current?.focus(), []);
 
   return (
-    <section
-      aria-labelledby="live-voice-title"
-      className="mb-2 grid gap-2 rounded-lg bg-base-200 px-3 py-2 sm:grid-cols-[1fr_auto] sm:items-center"
-    >
-      <div className="min-w-0 text-sm wrap-anywhere">
-        <h2 id="live-voice-title" ref={heading} tabIndex={-1} className="font-medium">
-          Live voice
-        </h2>
-        <VoiceDetails liveVoice={liveVoice} view={view} />
+    <section aria-label="Live voice" className="mb-2 text-sm wrap-anywhere">
+      <VoiceDetails liveVoice={liveVoice} view={view} />
+      <div className="ml-auto flex w-fit max-w-full flex-wrap items-center justify-end gap-1 rounded-lg bg-base-200 p-1">
+        <Action {...action} ref={microphone} aria-describedby="voice-details" onClick={toggle} />
+        {hasReply && (
+          <Action
+            label="Stop reply audio"
+            icon={VolumeX}
+            onClick={() => {
+              microphone.current?.focus();
+              voice.stopReply();
+            }}
+          />
+        )}
+        {state.phase === 'error' && (
+          <ActionLink label="Voice settings" icon={Settings} to="/settings/voice" />
+        )}
+        <Action
+          label={consent ? 'Cancel voice' : 'End voice'}
+          icon={consent ? X : PhoneOff}
+          onClick={() => {
+            voice.end();
+            onEnd();
+          }}
+        />
       </div>
-      <VoiceButtons liveVoice={liveVoice} onEnd={onEnd} focus={focus} />
     </section>
   );
 }
