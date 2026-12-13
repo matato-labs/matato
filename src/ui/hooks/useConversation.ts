@@ -16,6 +16,7 @@ import { useAction } from '../components/common.tsx';
 
 import { activeStatus } from '../components/transcript.tsx';
 
+import { useLiveVoice } from './useLiveVoice.ts';
 import { useSession } from './useSession.ts';
 import { useConversationDraft } from './useConversationDraft.ts';
 import { useOptimisticTurn } from './useOptimisticTurn.ts';
@@ -156,8 +157,10 @@ export function useConversation(
   id: string,
   onMetadata: (metadata: SessionRecord) => void,
   readOnly = false,
+  visible = true,
 ) {
   const session = useSession(id);
+  const voice = useLiveVoice(id, session, visible && !readOnly);
   const optimistic = useOptimisticTurn(session.snapshot);
   const view = optimistic.view;
   const draft = useConversationDraft(id, session.snapshot?.view);
@@ -165,6 +168,8 @@ export function useConversation(
   const [files, setFiles] = useState<Array<File>>([]);
   const state = {
     session,
+    voice,
+    playback: visible && !voice.open,
     view,
     draft,
     action: { ...action, pending: action.pending || optimistic.pending },

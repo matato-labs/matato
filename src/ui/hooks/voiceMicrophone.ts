@@ -1,30 +1,6 @@
 import captureModule from './voiceCaptureWorklet.ts?worker&url';
 import type { CaptureFrame } from './voiceCaptureWorklet.ts';
 
-const preRollMs = 240;
-const onsetMs = 130;
-const silenceMs = 550;
-const maxUtteranceMs = 30_000;
-
-function wave(frames: Array<CaptureFrame>, rate: number) {
-  const size = frames.reduce((sum, frame) => sum + frame.pcm.byteLength, 0);
-  const header = new DataView(new ArrayBuffer(44));
-  header.setUint32(0, 0x52494646); // RIFF
-  header.setUint32(4, size + 36, true);
-  header.setUint32(8, 0x57415645); // WAVE
-  header.setUint32(12, 0x666d7420); // fmt
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true); // PCM
-  header.setUint16(22, 1, true); // mono
-  header.setUint32(24, rate, true);
-  header.setUint32(28, rate * 2, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
-  header.setUint32(36, 0x64617461); // data
-  header.setUint32(40, size, true);
-  return new Blob([header, ...frames.map(({ pcm }) => pcm)], { type: 'audio/wav' });
-}
-
 interface CaptureEvents {
   canListen: () => boolean;
   speechStart: (at: number) => void;
@@ -32,108 +8,78 @@ interface CaptureEvents {
   failed: (message: string) => void;
 }
 
-/** Operate on fixed-duration frames. Keep only a short pre-roll until speech is detected. */
+function wave(frames: Array<CaptureFrame['pcm']>, rate: number) {
+  const size = frames.length * frames[0].byteLength;
+  // WAV and the capture samples are little-endian on the supported Chromium hosts.
+  const format = new Uint32Array([16, 0x00010001, rate, rate * 2, 0x00100002]); // mono PCM16
+  const riff = new Uint32Array([size + 36]);
+  const data = new Uint32Array([size]);
+  const header = ['RIFF', riff, 'WAVEfmt ', format, 'data', data];
+  return new Blob([...header, ...frames], { type: 'audio/wav' });
+}
+
+/** Fixed-size frames. Keep 240 ms before onset and only 180 ms of the trailing pause. */
 function detectSpeech(rate: number, events: CaptureEvents) {
-  const frames: Array<CaptureFrame> = [];
+  const frames: Array<CaptureFrame['pcm']> = [];
   let onset = 0;
   let silence = 0;
-  let speaking = false;
   let lastVoice = 0;
   let floor = 0.004;
 
   function reset() {
     frames.length = 0;
     onset = silence = 0;
-    speaking = false;
   }
 
-  function isVoiced(frame: CaptureFrame, now: number) {
-    if (frame.level >= Math.max(0.014, floor * 3)) {
-      lastVoice = now;
-      return true;
-    }
-    if (!speaking) floor = Math.min(0.035, floor * 0.98 + frame.level * 0.02);
-    return false;
-  }
-
-  function detectOnset(voiced: boolean, duration: number, now: number) {
-    if (frames.length * duration > preRollMs) frames.shift();
+  function started(voiced: boolean, level: number, duration: number) {
+    if (onset >= 130) return true;
+    if (!voiced) floor = Math.min(0.035, floor * 0.98 + level * 0.02);
+    if (frames.length * duration > 240) frames.shift();
     onset = voiced ? onset + duration : 0;
-    if (onset < onsetMs) return false;
-    speaking = true;
-    events.speechStart(Math.max(0, now - onset + duration));
+    if (onset < 130) return false;
+    events.speechStart(Math.max(0, lastVoice - onset + duration));
     return true;
   }
 
-  function finish(duration: number) {
-    // Keep a small tail for recognition, not the full silence used for endpoint detection.
-    if (silence >= silenceMs) frames.splice(-Math.floor((silenceMs - 180) / duration));
-    const audio = wave(frames, rate);
-    reset();
-    events.utterance(audio, lastVoice);
-  }
-
-  return (frame: CaptureFrame) => {
+  return ({ data: { pcm, level } }: MessageEvent<CaptureFrame>) => {
     if (!events.canListen()) return reset();
-    const duration = (frame.pcm.length / rate) * 1000;
-    const now = performance.now();
-    const voiced = isVoiced(frame, now);
+    const duration = (pcm.length / rate) * 1000;
+    const voiced = level >= Math.max(0.014, floor * 3);
+    if (voiced) lastVoice = performance.now();
+    frames.push(pcm);
 
-    frames.push(frame);
-    if (!speaking && !detectOnset(voiced, duration, now)) return;
+    if (!started(voiced, level, duration)) return;
     silence = voiced ? 0 : silence + duration;
-    if (silence >= silenceMs || frames.length * duration >= maxUtteranceMs) finish(duration);
+    if (silence < 550 && frames.length * duration < 30_000) return;
+    if (silence >= 550) frames.splice(-Math.floor((550 - 180) / duration));
+    events.utterance(wave(frames, rate), lastVoice);
+    reset();
   };
 }
 
-/** Once granted, the microphone is scoped to the current voice activation. */
-export async function connectMicrophone(
-  context: AudioContext,
-  signal: AbortSignal,
-  events: CaptureEvents,
-) {
+/** The activation aborts on every exit, including setup failure. */
+export async function capture(context: AudioContext, signal: AbortSignal, events: CaptureEvents) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-    },
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
   const tracks = stream.getTracks();
-  let input: MediaStreamAudioSourceNode | undefined;
-  let worklet: AudioWorkletNode | undefined;
+  const stop = () => tracks.forEach((track) => track.stop());
+  if (signal.aborted) return stop();
+  signal.addEventListener('abort', stop, { once: true });
+  for (const track of tracks)
+    track.onended = () => events.failed('Microphone disconnected. Reconnect it and resume voice.');
 
-  function close() {
-    for (const track of tracks) {
-      track.onended = null;
-      track.stop();
-    }
-    input?.disconnect();
-    if (worklet) {
-      worklet.port.onmessage = null;
-      worklet.port.close();
-      worklet.disconnect();
-    }
-  }
-
-  try {
-    signal.throwIfAborted();
-    signal.addEventListener('abort', close, { once: true });
-    for (const track of tracks)
-      track.onended = () =>
-        events.failed('The microphone disconnected. Reconnect it and resume voice.');
-    await context.audioWorklet.addModule(captureModule);
-    signal.throwIfAborted();
-    input = context.createMediaStreamSource(stream);
-    worklet = new AudioWorkletNode(context, 'matato-voice-capture', { channelCount: 1 });
-    const accept = detectSpeech(context.sampleRate, events);
-    worklet.port.onmessage = ({ data }: MessageEvent<CaptureFrame>) => accept(data);
-    worklet.onprocessorerror = () =>
-      events.failed('Microphone capture stopped. Resume voice to try again.');
-    input.connect(worklet).connect(context.destination);
-  } catch (error) {
-    signal.removeEventListener('abort', close);
-    close();
-    throw error;
-  }
+  await context.audioWorklet.addModule(captureModule);
+  signal.throwIfAborted();
+  const input = context.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(context, 'matato-voice-capture', { channelCount: 1 });
+  node.port.onmessage = detectSpeech(context.sampleRate, events);
+  node.onprocessorerror = () => events.failed('Microphone stopped. Resume voice to try again.');
+  signal.addEventListener('abort', () => {
+    node.port.onmessage = null;
+    node.port.close();
+    input.disconnect();
+    node.disconnect();
+  });
+  input.connect(node).connect(context.destination);
 }

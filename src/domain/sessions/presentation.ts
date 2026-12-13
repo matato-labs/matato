@@ -68,11 +68,9 @@ export function noticeSnapshot(notices: SessionView['notices'], hints: Hints) {
   ];
 }
 
-export function toolRunning(view: SessionView) {
-  return (
-    activeStatuses.includes(view.status) &&
-    Object.values(view.tools).some((tool) => tool.status === 'running')
-  );
+export function hasTool({ status, tools }: SessionView) {
+  if (!activeStatuses.includes(status)) return false;
+  return Object.values(tools).some((tool) => tool.status === 'running');
 }
 
 /**
@@ -84,7 +82,7 @@ export function toolRunning(view: SessionView) {
 export function viewSnapshot(view: SessionView, hints: Hints): UiSessionView {
   return {
     status: status(view.status),
-    ...(toolRunning(view) && { tool_running: true }),
+    ...(hasTool(view) && { tool_running: true }),
     token_usage: view.token_usage,
     // Empty markers preserve source positions for history cursors and message IDs.
     messages: view.messages.map((value) =>

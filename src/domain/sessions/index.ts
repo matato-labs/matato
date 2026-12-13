@@ -1,7 +1,7 @@
 import { SessionsService } from './service.ts';
 import { activeStatuses } from './state.ts';
 import { submitWebPrompt } from './webPrompt.ts';
-import { findVoicePrompt, submitVoicePrompt } from './voicePrompt.ts';
+import { voicePrompts } from './voicePrompt.ts';
 import { withAgentDeletion } from './deletion.ts';
 
 import type { CreateSessionOptions, SessionFilters, SessionsDependencies } from './types.ts';
@@ -64,7 +64,6 @@ export {
 } from './state.ts';
 
 export { imageModelError, validateTurn } from './turns.ts';
-export { VoicePromptConflict } from './voicePrompt.ts';
 
 export { addTokenUsage, tokenUsage } from './tokenUsage.ts';
 
@@ -298,11 +297,7 @@ function turnsApi(service: SessionsService) {
      */
     submitTurn: service.submitTurn,
 
-    /** Submit finalized speech to the existing chat queue with a stable receipt. */
-    submitVoicePrompt: (id: string, utterance: string, message: string) =>
-      submitVoicePrompt(service, id, utterance, message),
-
-    findVoicePrompt: (id: string, utterance: string) => findVoicePrompt(service, id, utterance),
+    ...voicePrompts(service),
 
     /** Open the worker and accept an explicit chat message. */
     submitWebPrompt: (id: string, message: string, type: 'prompt' | 'follow_up' | 'steer') =>

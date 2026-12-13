@@ -7,8 +7,8 @@ export const maxPlaybackBytes = 2000;
 
 export const speechPcmRate = 24_000;
 export const speechPcmType = 'application/octet-stream';
-const maxSpeechPcmBytes = speechPcmRate * 2 * 120;
-export const maxVoicePromptCharacters = 12_000;
+export const maxSpeechPcmBytes = speechPcmRate * 2 * 120;
+export const voiceLimit = 12_000;
 
 /** Bound each streamed segment and reject empty or truncated 16-bit samples. */
 export function checkedPcm(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
@@ -26,16 +26,10 @@ export function checkedPcm(body: ReadableStream<Uint8Array>, signal: AbortSignal
   return body.pipeThrough(check, { signal });
 }
 
+export const waitingForVoice = ['queued', 'dispatching', 'running', 'waiting'] as const;
+
 export type VoiceReceipt = {
   turn_id: string;
-  status:
-    | 'queued'
-    | 'dispatching'
-    | 'running'
-    | 'waiting'
-    | 'uncertain'
-    | 'completed'
-    | 'failed'
-    | 'cancelled';
+  status: (typeof waitingForVoice)[number] | 'uncertain' | 'completed' | 'failed' | 'cancelled';
   reply?: string;
 };

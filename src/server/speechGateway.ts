@@ -1,4 +1,4 @@
-import { SpeechError, type SpeechFormat, type SpeechGateway } from '../domain/speech/index.ts';
+import { SpeechError, type SpeechGateway } from '../domain/speech/index.ts';
 import { checkedPcm, speechPcmType } from '../shared/speech.ts';
 import { contentType, readBytes } from './requestBody.ts';
 
@@ -38,9 +38,8 @@ async function pcmResponse(response: Response, signal: AbortSignal) {
     throw invalidResponse();
   }
 
-  return new Response(checkedPcm(response.body, signal), {
-    headers: { 'Content-Type': speechPcmType },
-  });
+  const headers = { 'Content-Type': speechPcmType };
+  return new Response(checkedPcm(response.body, signal), { headers });
 }
 
 // Portkey processes provider responses. Bound and sanitize each one before handing it to Portkey.
@@ -64,10 +63,11 @@ async function providerResponse(response: Response, playback: boolean) {
 /** Dispatch to the bundled Portkey handlers in memory. No process or listener is started. */
 async function send(
   key: string,
-  operation: Operation,
-  { body, format = 'wav' }: { body: FormData | string; format?: SpeechFormat },
+  target: Operation | 'live',
+  body: FormData | string,
   signal: AbortSignal,
 ) {
+  const operation = target === 'live' ? 'speech' : target;
   // src/server and each packaged entry point (dist/server, desktop, cli) are two levels deep.
   const path = new URL('../../dist/speech/portkey.mjs', import.meta.url);
   const portkey: Portkey = await import(path.href);
@@ -93,7 +93,7 @@ async function send(
 
     const upstream = await fetch(url, { ...init, signal, redirect: 'error' });
     if (!upstream.ok) rejectedStatus = upstream.status;
-    if (format === 'pcm' && upstream.ok) return pcmResponse(upstream, signal);
+    if (target === 'live' && upstream.ok) return pcmResponse(upstream, signal);
     return providerResponse(upstream, operation === 'speech');
   });
 
@@ -114,24 +114,21 @@ export const speechGateway: SpeechGateway = {
     form.set('model', 'whisper-1');
     form.set('response_format', 'json');
 
-    const response = await send(key, 'transcriptions', { body: form }, signal);
+    const response = await send(key, 'transcriptions', form, signal);
     const result = (await response.json()) as { text?: string } | null;
     if (typeof result?.text !== 'string') throw invalidResponse();
     return result.text;
   },
-  async speak(key, input, signal, format) {
+  async speak(key, input, signal, live) {
     const body = JSON.stringify({
       model: 'gpt-4o-mini-tts',
       voice: 'ballad',
       input,
-      response_format: format,
+      response_format: live ? 'pcm' : 'wav',
     });
-    const response = await send(key, 'speech', { body, format }, signal);
-    if (
-      !response.body ||
-      contentType(response) !== (format === 'pcm' ? speechPcmType : 'audio/wav')
-    )
-      throw invalidResponse();
+    const response = await send(key, live ? 'live' : 'speech', body, signal);
+    const type = live ? speechPcmType : 'audio/wav';
+    if (!response.body || contentType(response) !== type) throw invalidResponse();
     return response.body;
   },
 };

@@ -2,8 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 import { maxRecordingBytes, maxRecordingSeconds } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
-import { ApiError } from '../apiRequest.ts';
-import { transcribeAudio } from './speechCapture.ts';
+import { ApiError, responseError } from '../apiRequest.ts';
 
 class RecordingError extends Error {}
 
@@ -65,6 +64,23 @@ function collectAudio(
   });
 }
 
+export async function transcribe(audio: Blob, signal: AbortSignal, allowEmpty = false) {
+  const response = await fetch('/api/ui/speech/transcriptions', {
+    method: 'POST',
+    credentials: 'same-origin',
+    redirect: 'error',
+    headers: { Accept: 'application/json', 'Content-Type': audio.type },
+    body: audio,
+    signal,
+  });
+  if (!response.ok) throw responseError(await response.text(), response.status);
+  const result = (await response.json()) as { text?: string };
+  const text = typeof result?.text === 'string' ? result.text.trim() : '';
+  if (allowEmpty) return text;
+  if (!text) throw new RecordingError('No speech was recognized. Try dictating again.');
+  return text;
+}
+
 function dictationError(error: Error) {
   if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
     return 'Microphone access was denied. Allow microphone access to use dictation.';
@@ -73,11 +89,6 @@ function dictationError(error: Error) {
     return 'No microphone found. Connect a microphone and try again.';
   if (error instanceof RecordingError || error instanceof ApiError) return error.message;
   return 'Dictation failed. Check your connection and microphone, then try again.';
-}
-
-function requireTranscript(text: string) {
-  if (!text) throw new RecordingError('No speech was recognized. Try dictating again.');
-  return text;
 }
 
 export function useDictation(appendTranscript: (text: string) => void, visible: boolean) {
@@ -110,9 +121,9 @@ export function useDictation(appendTranscript: (text: string) => void, visible: 
       const audio = await recordAudio(signal, (stop) => setState({ stop }));
       signal.throwIfAborted();
       setState('transcribing');
-      const text = await transcribeAudio(audio, signal);
+      const text = await transcribe(audio, signal);
       signal.throwIfAborted();
-      appendTranscript(requireTranscript(text));
+      appendTranscript(text);
     } catch (cause) {
       if (signal.aborted) return;
       const error = cause instanceof DOMException || cause instanceof Error ? cause : new Error();

@@ -20,7 +20,7 @@ import {
 } from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
-import { VoicePanel, VoiceComposerActions, type LiveVoice } from './composerVoice.tsx';
+import { DictationAction, VoicePanel, type LiveVoice } from './composerDictation.tsx';
 
 /**
  * Restore steering and follow-up messages before the current draft.
@@ -71,8 +71,8 @@ interface ComposerProps {
   attachments: AttachmentDraft;
   draft: string;
   appendTranscript: (text: string) => void;
+  voice?: LiveVoice;
   visible?: boolean;
-  liveVoice?: LiveVoice;
   /**
    * Replace the editor text.
    * @param text - New draft.
@@ -398,7 +398,7 @@ function pickerAccessibility(picker: PickerState<SlashCommand>, mentions: Picker
 export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const attachments = useAttachmentControls(props.attachments, props.pending);
-  const panel = props.liveVoice?.panel;
+  const panel = props.voice;
   const { picker, mentions, keydown, moveCaret, change } = useComposerKeyboard(props, input);
   useLayoutEffect(() => {
     if (!input.current || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
@@ -418,9 +418,7 @@ export function Composer(props: ComposerProps) {
             return removed;
           }}
         />
-        {panel && (
-          <VoicePanel liveVoice={panel} view={props.view} onEnd={() => input.current?.focus()} />
-        )}
+        {panel?.open && <VoicePanel {...panel} onEnd={() => input.current?.focus()} />}
         <form
           id="composer-form"
           className="relative"
@@ -465,13 +463,7 @@ export function Composer(props: ComposerProps) {
               onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}
               onKeyDown={keydown}
             />
-            {!panel && (
-              <VoiceComposerActions
-                offer={props.liveVoice?.offer}
-                appendTranscript={props.appendTranscript}
-                visible={props.visible}
-              />
-            )}
+            {!panel?.open && <DictationAction {...props} />}
             <ComposerToolbar props={props} />
           </div>
         </form>

@@ -1,19 +1,65 @@
 import { useLayoutEffect, useState } from 'react';
 
-import { speechChunks } from './speechChunks.ts';
+import { maxPlaybackBytes } from '../../shared/speech.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
+const openingCharacters = 240;
+const encoder = new TextEncoder();
+
+function chunkEnd(points: Array<string>, start: number) {
+  const end = start === 0 ? Math.min(openingCharacters, points.length) : points.length;
+  let limit = start;
+  let bytes = 0;
+  while (limit < end) {
+    bytes += encoder.encode(points[limit]).byteLength;
+    if (bytes > maxPlaybackBytes) break;
+    limit++;
+  }
+  if (limit === points.length) return limit;
+
+  const window = points.slice(start, limit);
+  const endsSentence = (point: string, index: number) =>
+    /[.!?。！？]/u.test(point) && /\s/u.test(points[start + index + 1] ?? '');
+  const sentence =
+    start === 0 ? window.findIndex(endsSentence) : window.findLastIndex(endsSentence);
+  if (sentence >= 0) return start + sentence + 1;
+
+  const word = window.findLastIndex((point) => /\s/u.test(point));
+  return word < 0 ? limit : start + word + 1;
+}
+
+// Prefer complete sentences, then complete words. Split an oversized word only
+// between Unicode code points.
+export function* speechChunks(text: string) {
+  const points = Array.from(text);
+  let start = 0;
+  while (start < points.length) {
+    const end = chunkEnd(points, start);
+    const chunk = points.slice(start, end).join('').trim();
+    start = end;
+    if (chunk) yield chunk;
+  }
+}
+
 async function fetchAudio(text: string, signal: AbortSignal) {
-  const response = await fetch('/api/ui/speech/playback', {
+  const response = await fetchSpeech(text, signal);
+  return response.blob();
+}
+
+export async function fetchSpeech(text: string, signal: AbortSignal, live = false) {
+  const path = live ? 'live-playback' : 'playback';
+  const accept = live ? 'application/octet-stream' : 'audio/*';
+  const response = await fetch(`/api/ui/speech/${path}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'audio/*', 'Content-Type': 'application/json' },
+    ...(live && { redirect: 'error' }),
+    headers: { Accept: accept, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
     signal,
   });
   if (!response.ok) throw responseError(await response.text(), response.status);
-  return response.blob();
+  return response;
 }
 
 /** A transcript owns one player. The conversation's session key also scopes its cleanup. */

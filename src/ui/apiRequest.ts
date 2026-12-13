@@ -54,11 +54,7 @@ export async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
-  options: {
-    signal?: AbortSignal;
-    headers?: Record<string, string>;
-    redirect?: RequestRedirect;
-  } = {},
+  options: Pick<RequestInit, 'signal' | 'redirect'> & { headers?: Record<string, string> } = {},
 ): Promise<T> {
   const response = await fetch(path, {
     method,

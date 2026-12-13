@@ -1,12 +1,6 @@
 import type { SessionChange } from '../../shared/apiTypes.ts';
 
-import {
-  noticeSnapshot,
-  toolRunning,
-  updateHint,
-  viewSnapshot,
-  type Hints,
-} from './presentation.ts';
+import { noticeSnapshot, hasTool, updateHint, viewSnapshot, type Hints } from './presentation.ts';
 import type { SessionRecord, SessionUpdate, SessionView } from './types.ts';
 
 const emptyHints = (): Hints => ({ notices: [] });
@@ -160,8 +154,8 @@ function viewChanges(previous: SessionView, next: SessionView, hints: Hints): Se
   };
 
   if (next.tools !== previous.tools || next.status !== previous.status) {
-    const running = toolRunning(next);
-    if (running !== toolRunning(previous)) change.fields!.tool_running = running;
+    const running = hasTool(next);
+    if (running !== hasTool(previous)) change.fields!.tool_running = running;
   }
 
   if (next.messages !== previous.messages) {

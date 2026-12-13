@@ -25,8 +25,6 @@ import type { VoiceReceipt } from '../shared/speech.ts';
 const base = '/api/ui';
 
 const part = (id: string | number) => encodeURIComponent(String(id));
-const voicePath = (id: string, utterance: string) =>
-  `${base}/sessions/${part(id)}/voice/${part(utterance)}`;
 
 // Lone surrogates need JSON bodies; browsers normalize dot-only URL segments.
 const secretPath = (key: string) =>
@@ -37,18 +35,14 @@ const secretPath = (key: string) =>
       : `${base}/secrets/${part(key)}`;
 
 export const api = {
-  submitVoice: (id: string, utterance: string, message: string, signal: AbortSignal) =>
-    request<VoiceReceipt>(
-      voicePath(id, utterance),
-      'PUT',
-      { message },
-      { signal, redirect: 'error' },
-    ),
-  voiceReceipt: (id: string, utterance: string, wait: boolean, signal: AbortSignal) =>
-    request<VoiceReceipt>(`${voicePath(id, utterance)}${wait ? '?wait=1' : ''}`, 'GET', undefined, {
-      signal,
-      redirect: 'error',
-    }),
+  voice(id: string, key: string, active: AbortSignal, data?: 'wait' | { message: string }) {
+    const path = `${base}/sessions/${part(id)}/voice/${part(key)}`;
+    const wait = data === 'wait';
+    const signal = AbortSignal.any([active, AbortSignal.timeout(wait ? 25_000 : 8000)]);
+    const options = { signal, redirect: 'error' as const };
+    if (data && !wait) return request<VoiceReceipt>(path, 'PUT', data, options);
+    return request<VoiceReceipt>(wait ? path + '?wait=1' : path, 'GET', undefined, options);
+  },
   webhooks: () => request<{ webhooks: Array<Webhook> }>(`${base}/webhooks`),
   createWebhook: (value: WebhookInput) => request<WebhookSecret>(`${base}/webhooks`, 'POST', value),
   updateWebhook: (id: string, value: Partial<Omit<WebhookInput, 'agent_id'>>) =>

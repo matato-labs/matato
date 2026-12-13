@@ -7,16 +7,12 @@ import { snapshot, view } from './fixtures.ts';
 import { renderUi } from './render.tsx';
 import { controlSession } from './socket.ts';
 
-export function mountConversation(current: SessionView = view()) {
+export function openConversation(current: SessionView = view()) {
   const sockets = controlSession();
-  const rendered = renderUi(<Conversation id="trip" onMetadata={() => {}} />);
+  renderUi(<Conversation id="trip" onMetadata={() => {}} />);
   const socket = sockets[0]!;
   act(() => socket.emit({ type: 'snapshot', ...snapshot({ view: current }) }));
-  return { rendered, sockets };
-}
-
-export function openConversation(current?: SessionView) {
-  return mountConversation(current).sockets[0]!;
+  return socket;
 }
 
 export function pendingResponse() {

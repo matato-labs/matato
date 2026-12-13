@@ -1,119 +1,90 @@
-import { checkedPcm, speechPcmRate, speechPcmType } from '../../shared/speech.ts';
-import { responseError } from '../apiRequest.ts';
-import { speechChunks } from './speechChunks.ts';
+import { maxSpeechPcmBytes, speechPcmRate, speechPcmType } from '../../shared/speech.ts';
+import { fetchSpeech, speechChunks } from './useSpeechPlayback.ts';
 
-const blockBytes = (speechPcmRate * 2) / 10;
-const maxQueuedBlocks = 4;
-
-/** The player copies each block into an AudioBuffer before requesting the next one. */
-function* fillBlocks(buffer: Uint8Array, value: Uint8Array, offset: number) {
-  for (let start = 0; start < value.length;) {
-    const size = Math.min(buffer.length - offset, value.length - start);
-    buffer.set(value.subarray(start, start + size), offset);
-    start += size;
-    offset += size;
-    if (offset !== buffer.length) continue;
-    yield buffer;
-    offset = 0;
-  }
-  return offset;
+/** Reassemble arbitrary network chunks, including samples split across reads. */
+async function* blocks(text: string, signal: AbortSignal) {
+  for (const phrase of speechChunks(text)) yield* readPcm(phrase, signal);
 }
 
-async function* pcmBlocks(text: string, signal: AbortSignal) {
-  const response = await fetch('/api/ui/speech/live-playback', {
-    method: 'POST',
-    credentials: 'same-origin',
-    redirect: 'error',
-    signal,
-    headers: { Accept: speechPcmType, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  });
-  if (!response.ok) throw responseError(await response.text(), response.status);
+async function* readPcm(text: string, signal: AbortSignal) {
+  const response = await fetchSpeech(text, signal, true);
   if (!response.body || response.headers.get('content-type') !== speechPcmType)
     throw new Error('Unsupported voice audio');
 
-  const reader = checkedPcm(response.body, signal).getReader();
-  const buffer = new Uint8Array(blockBytes);
-  let offset = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      offset = yield* fillBlocks(buffer, value, offset);
-    }
-    if (offset) yield buffer.subarray(0, offset);
-  } finally {
-    void reader.cancel().catch(() => {});
+  // A BYOB read spans network boundaries and rejects a partial Int16 at EOF.
+  const reader = response.body.getReader({ mode: 'byob' });
+  const samples = speechPcmRate / 10;
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read(new Int16Array(samples), { min: samples });
+    bytes += value?.byteLength ?? 0;
+    if (!bytes || bytes > maxSpeechPcmBytes) throw new Error('Invalid voice audio size');
+    if (value?.length) yield value;
+    if (done) return;
   }
 }
 
-/** Measure when the browser reports that a sample reached its output device. */
-export function watchVoiceOutput(
-  context: AudioContext,
-  time: number,
-  signal: AbortSignal,
-  reached: (at: number) => void,
-) {
-  const deadline = performance.now() + 2000;
-  function check() {
-    if (signal.aborted || context.state !== 'running' || performance.now() > deadline) return;
-    const timestamp = context.getOutputTimestamp?.();
-    if (
-      timestamp?.contextTime !== undefined &&
-      timestamp.performanceTime &&
-      timestamp.contextTime >= time
-    ) {
-      reached(timestamp.performanceTime - (timestamp.contextTime - time) * 1000);
-      return;
-    }
-    window.requestAnimationFrame(check);
-  }
-  check();
+function metric(name: string, start: number, end: number, toolObserved?: boolean) {
+  if (end < start) return;
+  const key = `matato.voice.${name}`;
+  if (performance.getEntriesByName(key, 'measure').length >= 32) performance.clearMeasures(key);
+  performance.measure(key, { start, end, detail: { toolObserved } });
 }
 
-export class VoicePlayback {
-  private readonly sources = new Set<AudioBufferSourceNode>();
+/** A reply can be interrupted independently of both capture and bot execution. */
+export class VoiceReply {
+  readonly abort = new AbortController();
+  toolObserved = false;
+  playing = false;
+  private sources = new Set<AudioBufferSourceNode>();
   private advanced?: () => void;
   private next = 0;
   private voiced = false;
 
   constructor(
-    private readonly context: AudioContext,
-    private readonly signal: AbortSignal,
+    private context: AudioContext,
+    private active: AbortSignal,
   ) {}
 
-  async play(text: string, speaking: () => void, output: (at: number) => void) {
-    for (const phrase of speechChunks(text)) await this.playPhrase(phrase, speaking, output);
-    await this.drainTo(0);
+  private output(name: string, start: number, sample: number, signal: AbortSignal) {
+    const { context } = this;
+    const deadline = performance.now() + 2000;
+    const check = () => {
+      if (signal.aborted || performance.now() > deadline || context.state !== 'running') return;
+      const stamp = context.getOutputTimestamp?.();
+      if (!stamp?.performanceTime || stamp.contextTime == null || stamp.contextTime < sample)
+        return window.requestAnimationFrame(check);
+      const end = stamp.performanceTime - (stamp.contextTime - sample) * 1000;
+      metric(name, start, end, this.toolObserved);
+    };
+    check();
   }
 
-  private async playPhrase(phrase: string, speaking: () => void, output: (at: number) => void) {
-    const { signal } = this;
-    for await (const bytes of pcmBlocks(phrase, signal)) {
-      await this.drainTo(maxQueuedBlocks - 1);
+  async play(text: string, endedAt: number, speaking: () => void) {
+    this.playing = true;
+    const { signal } = this.abort;
+    for await (const pcm of blocks(text, signal)) {
+      if (this.sources.size >= 4) await this.wait();
       signal.throwIfAborted();
-      this.schedule(bytes, speaking, output);
+      const audio = this.context.createBuffer(1, pcm.length, speechPcmRate);
+      const data = audio.getChannelData(0);
+      pcm.forEach((sample, index) => (data[index] = sample / 32768));
+      const start = this.schedule(audio);
+      if (this.voiced) continue;
+      const first = data.findIndex((sample) => Math.abs(sample) > 0.003);
+      if (first < 0) continue;
+      this.voiced = true;
+      speaking();
+      this.output('first-output', endedAt, start + first / speechPcmRate, signal);
     }
+    while (this.sources.size) await this.wait();
   }
 
-  // A single producer waits for playback or cancellation, never a polling timer.
-  private async drainTo(limit: number) {
-    while (this.sources.size > limit)
-      await new Promise<void>((resolve) => {
-        this.advanced = resolve;
-      });
+  private wait() {
+    return new Promise<void>((resolve) => (this.advanced = resolve));
   }
 
-  private schedule(bytes: Uint8Array, speaking: () => void, output: (at: number) => void) {
-    const audio = this.context.createBuffer(1, bytes.byteLength / 2, speechPcmRate);
-    const data = audio.getChannelData(0);
-    const pcm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let nonSilent = -1;
-    for (let i = 0; i < data.length; i++) {
-      data[i] = pcm.getInt16(i * 2, true) / 32768;
-      if (nonSilent === -1 && Math.abs(data[i]!) > 0.003) nonSilent = i;
-    }
-
+  private schedule(audio: AudioBuffer) {
     const node = this.context.createBufferSource();
     node.buffer = audio;
     node.connect(this.context.destination);
@@ -126,23 +97,22 @@ export class VoicePlayback {
     const start = Math.max(this.next, this.context.currentTime + 0.025);
     node.start(start);
     this.next = start + audio.duration;
-    if (!this.voiced && nonSilent >= 0) {
-      this.voiced = true;
-      speaking();
-      watchVoiceOutput(this.context, start + nonSilent / speechPcmRate, this.signal, output);
-    }
+    return start;
   }
 
-  stop() {
-    const at = this.context.currentTime;
-    const hadAudio = this.voiced && this.sources.size > 0;
+  stop(at?: number) {
+    this.abort.abort();
+    const cut = this.context.currentTime;
     for (const source of this.sources) {
       source.onended = null;
       source.stop();
       source.disconnect();
     }
+    if (at != null && this.voiced && this.sources.size) {
+      metric('source-stop', at, performance.now());
+      this.output('output-stop', at, cut, this.active);
+    }
     this.sources.clear();
     this.advanced?.();
-    return hadAudio ? at : null;
   }
 }

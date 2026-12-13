@@ -8,28 +8,21 @@ export type CaptureFrame = { pcm: Int16Array<ArrayBuffer>; level: number };
 
 /** Deliver about 20 ms of audio at a time; the worklet itself outputs silence. */
 class VoiceCapture extends AudioWorkletProcessor {
-  private pcm = new Int16Array(1024);
+  private readonly pcm = new Int16Array(1024);
   private offset = 0;
   private energy = 0;
 
   process(inputs: Array<Array<Float32Array>>) {
-    const channel = inputs[0]?.[0];
-    if (!channel) return true;
-
-    for (const sample of channel) {
+    for (const sample of inputs[0]?.[0] ?? []) {
       this.energy += sample * sample;
       this.pcm[this.offset++] = Math.round(Math.max(-1, Math.min(1, sample)) * 32767);
-      if (this.offset === this.pcm.length) this.deliver();
+      if (this.offset < this.pcm.length) continue;
+
+      const level = Math.sqrt(this.energy / this.offset);
+      this.port.postMessage({ pcm: this.pcm, level } satisfies CaptureFrame);
+      this.offset = this.energy = 0;
     }
     return true;
-  }
-
-  private deliver() {
-    const frame: CaptureFrame = { pcm: this.pcm, level: Math.sqrt(this.energy / this.offset) };
-    this.port.postMessage(frame, [frame.pcm.buffer]);
-    this.pcm = new Int16Array(1024);
-    this.offset = 0;
-    this.energy = 0;
   }
 }
 
