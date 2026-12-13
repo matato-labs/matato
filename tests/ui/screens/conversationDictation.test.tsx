@@ -452,6 +452,35 @@ it('plays only the matching turn’s opening sentence early and does not repeat 
   ]);
 });
 
+it.each([100, 500])(
+  'withdraws a tool preamble that loses its turn ID after %i ms',
+  async (delay) => {
+    const mic = liveAudio();
+    const socket = openConversation();
+    const { request } = pendingResponse();
+    request
+      .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
+      .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
+    await click('Open live voice');
+    await click('Start voice');
+    mic.frames(0.06, 0);
+    await screen.findByText(/Processing · Speak/);
+
+    vi.useFakeTimers();
+    const blocks = { 0: { type: 'text' as const, content: 'I can help. First' } };
+    const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
+    act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
+    await act(async () => vi.advanceTimersByTimeAsync(delay));
+    const change = { partial: { blocks: {} } };
+    act(() => socket.emit({ type: 'change', sequence: 3, change }));
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+
+    if (delay === 100) expect(request).toHaveBeenCalledTimes(3);
+    else expect(request.mock.calls[3][1]?.signal?.aborted).toBe(true);
+    expect(request.mock.calls[2][1]?.signal?.aborted).toBe(false);
+  },
+);
+
 it('stops provisional speech for an approval without losing the final reply', async () => {
   const mic = liveAudio();
   const socket = openConversation();

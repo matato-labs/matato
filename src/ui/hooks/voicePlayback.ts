@@ -58,10 +58,8 @@ function metric(name: string, start: number, end: number, toolObserved?: boolean
 
 // Only start early for a complete sentence of plain prose. Never parse an unfinished
 // link, HTML element or code block as speech. Rich replies use the completed receipt.
-function openingSentence(view: SessionView, turnId: string) {
-  if (view.status !== 'working' || view.partial?.turn_id !== turnId) return;
-  const block = Object.values(view.partial.blocks).find((part) => part.type === 'text');
-  const sentence = block?.content.match(
+function openingSentence(content: string) {
+  const sentence = content.match(
     /^([\p{L}\p{N}][\p{L}\p{M}\p{N} ,’'“”"-]{1,158}[.!?。！？])(?=\s)/u,
   )?.[1];
   if (sentence && speakableText(sentence) === sentence) return sentence;
@@ -79,7 +77,7 @@ export class VoiceReply {
   private opening = '';
   private started?: Promise<void>;
   private early?: AbortController;
-  private grace?: number;
+  private grace?: { timer: number; sentence: string };
 
   constructor(
     private context: AudioContext,
@@ -92,11 +90,26 @@ export class VoiceReply {
     this.toolObserved ||= Boolean(view.dialog || view.tool_running);
     if (this.final) return;
     if (this.toolObserved || view.status === 'retrying') return this.cancelOpening();
-    if (this.started || this.grace !== undefined) return;
-    const sentence = openingSentence(view, this.turn.id);
+
+    // Completion clears the blocks before the receipt arrives. Keep playing an
+    // existing opening, but do not start a pending one from a stale snapshot.
+    const block = Object.values(view.partial?.blocks ?? {}).find((part) => part.type === 'text');
+    if (view.status !== 'working' || !block) {
+      if (!this.started) this.cancelOpening();
+      return;
+    }
+    if (view.partial?.turn_id !== this.turn.id) return this.cancelOpening();
+    const sentence = openingSentence(block.content);
+    if (this.started) {
+      if (sentence !== this.opening) this.cancelOpening();
+      return;
+    }
+    if (this.grace?.sentence === sentence) return;
+    this.cancelOpening();
     if (!sentence) return;
     // A quick answer sounds more natural as one clip than as a greeting and a restart.
-    this.grace = window.setTimeout(() => this.startOpening(sentence, fail), 320);
+    const timer = window.setTimeout(() => this.startOpening(sentence, fail), 320);
+    this.grace = { timer, sentence };
   }
 
   private startOpening(sentence: string, fail: (error: Error) => void) {
@@ -110,7 +123,7 @@ export class VoiceReply {
 
   // A changed answer, tool or approval invalidates the opening, not the receipt wait.
   private cancelOpening() {
-    window.clearTimeout(this.grace);
+    window.clearTimeout(this.grace?.timer);
     this.grace = undefined;
     if (!this.early) return;
     this.early.abort();
@@ -122,7 +135,7 @@ export class VoiceReply {
 
   async finish(text: string) {
     this.final = true;
-    window.clearTimeout(this.grace);
+    window.clearTimeout(this.grace?.timer);
     if (!text.startsWith(this.opening)) this.cancelOpening();
     const { signal } = this.abort;
     signal.throwIfAborted();
@@ -186,7 +199,7 @@ export class VoiceReply {
   }
 
   stop(at?: number) {
-    window.clearTimeout(this.grace);
+    window.clearTimeout(this.grace?.timer);
     this.abort.abort();
     this.early?.abort();
     this.clear(at);
