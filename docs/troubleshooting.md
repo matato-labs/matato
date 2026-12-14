@@ -15,7 +15,7 @@ data directory's `logs/` locally. Keep transcripts, credentials and logs private
   still run. Send Ctrl+C again to retry [backend cleanup](../src/server/main.ts).
   Confirm exit before restarting.
 - **Database rejected or workspace empty:** check the exact `NODE_ENV` value and account.
-  Stop before making changes. Follow the [migration checklist](renameMigration.md).
+  Stop the app before making changes. Check the [data paths and backup instructions](desktopRunbook.md).
   Do not remove locks, delete data or edit migration history.
 
 ## The web app opens but disconnects

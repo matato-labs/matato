@@ -54,7 +54,6 @@ Quit Electron or send Ctrl+C to the foreground backend. Wait for workers to exit
 If shutdown fails, follow [shutdown recovery](troubleshooting.md) before copying files.
 Back up the complete data directory, including SQLite sidecar files, and the session directory.
 Production sessions can include unrelated Pi work. Protect the backup accordingly.
-Keep a secure way to recover credentials separately. See [installation migration](renameMigration.md)
-before restoring to a new path or account.
+Keep a secure way to recover credentials separately.
 
 [Documentation](index.md)
