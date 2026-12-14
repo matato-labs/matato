@@ -8,7 +8,7 @@ Model requests can send data to your provider and incur charges.
 ## Install and launch
 
 Download the package for your OS and architecture from [Matato Pi releases](https://github.com/matato-labs/matato-pi/releases).
-The app includes its runtime. To build it yourself, use the [development guide](development.md).
+The app includes its runtime. To build it yourself, use the [development guide](../README.md#development).
 
 On Debian or Ubuntu, replace the filename with your download:
 
