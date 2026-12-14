@@ -7,7 +7,7 @@ For example:
 > Review the text I provide. Return up to three unclear statements and one suggested edit for each.
 > Ask before reading files, contacting another bot or sending anything outside this chat.
 
-Check **Model** and **Thinking level**, then select **Save bot**.
+Expand **Model overrides**. Check **Model** and **Thinking level**, then select **Save bot**.
 [Matato's prompt builder](../src/prompt.ts) combines bot instructions with host context.
 Instructions guide behavior. They do not restrict OS access. Treat files, messages and event
 payloads as data, not permission to act.
@@ -17,8 +17,9 @@ payloads as data, not permission to act.
 Ask the bot to use `list_bots` to identify a recipient. Confirm the recipient and what it
 may see. For example, “Send the outline to Editor for a clarity review. Do not send the source files.”
 A [bot message](../pi-package/extensions/bot-messages.ts) goes to the recipient's standing
-conversation. Use `bot_message_status` with the returned `messageId`, not a conversation ID,
-to check the result. Do not send the same request again while its outcome is unclear.
+conversation. The sending bot must end its turn after sending. Replies return automatically.
+If you need a status check, ask in a later turn. Use `bot_message_status` with the returned
+`messageId`, not a conversation ID. Do not resend while the outcome is unclear.
 Check whether the recipient [forwards replies](channels.md) before sharing private information.
 
 ## Separate files, memory and credentials

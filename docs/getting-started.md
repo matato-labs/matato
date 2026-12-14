@@ -29,7 +29,7 @@ Keep access private. The app has no login. Do not start a second backend for the
 ## Try a bot
 
 1. Select **Create a bot**. Enter a name such as **Notes**. Set **Instructions** to “Summarize only the text I supply. Do not use tools.”
-2. Choose a **Model** that your Pi provider supports. Select **Save bot**.
+2. Expand **Model overrides**. Choose a **Model** that your Pi provider supports. Select **Save bot**.
 3. Open the bot in **Conversations**. Send “Summarize in one sentence: The review moved to Tuesday. Sam will take notes.”
 4. Check for one reply that includes Tuesday and Sam. Reopen the conversation to check that the reply remains there.
 
