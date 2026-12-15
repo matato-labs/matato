@@ -1,6 +1,7 @@
 import type { Dialog, Page } from 'playwright';
 
 import {
+  defaultBrowserSize,
   isBrowserKey,
   isBrowserRelease,
   type BrowserDialog,
@@ -32,8 +33,9 @@ function isUnheldRelease(input: BrowserInput, held: HeldInput): boolean {
   return input.kind === 'pointer' && !held.buttons.has(input.button);
 }
 
-function validateCoordinates({ x, y }: PointerInput | ScrollInput): void {
-  if (![x, y].every(Number.isFinite) || x < 0 || x >= 720 || y < 0 || y >= 1280)
+function validateCoordinates(page: Page, { x, y }: PointerInput | ScrollInput): void {
+  const { width, height } = page.viewportSize() ?? defaultBrowserSize;
+  if (![x, y].every(Number.isFinite) || x < 0 || x >= width || y < 0 || y >= height)
     throw new Error('Browser coordinates invalid');
 }
 
@@ -152,7 +154,7 @@ export class BrowserInputs {
     input: PointerInput,
     held: HeldInput['buttons'],
   ): Promise<void> {
-    validateCoordinates(input);
+    if (!isBrowserRelease(input)) validateCoordinates(page, input);
     if (input.action === 'cancel') await this.moveOutside(page);
     else await page.mouse.move(input.x, input.y);
 
@@ -170,7 +172,7 @@ export class BrowserInputs {
   }
 
   private async scroll(page: Page, input: ScrollInput): Promise<void> {
-    validateCoordinates(input);
+    validateCoordinates(page, input);
     await page.mouse.move(input.x, input.y);
     if (
       ![input.deltaX, input.deltaY].every(

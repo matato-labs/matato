@@ -61,6 +61,44 @@ it('reads metadata without launching and admits only through an empty same-origi
   expect(localStorage.length).toBe(0);
 });
 
+it('requests the measured panel size before the first image and maps wide-page clicks', async () => {
+  const sockets = seedBrowser();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        this.callback(
+          [{ target, contentRect: new DOMRect(0, 0, 1440, 810) } as ResizeObserverEntry],
+          this,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+
+  try {
+    renderUi(panel());
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    act(() => socket.state());
+    await waitFor(() =>
+      expect(socket.sent).toContainEqual({ type: 'resize', width: 1440, height: 810 }),
+    );
+    act(() => socket.frame(browserFrame({ width: 1440, height: 810 })));
+    const image = loadedImage();
+    expect(image.style.width).toContain('100cqw');
+    fireEvent.pointerDown(image, { button: 0, clientX: 500, clientY: 210 });
+    expect(socket.sent.at(-1)).toMatchObject({
+      scale: 640 / 1440,
+      input: { kind: 'pointer', x: 1080, y: 405 },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('sends input directly to a page filling the sidebar, without a text form', async () => {
   const sockets = seedBrowser();
   renderUi(panel());

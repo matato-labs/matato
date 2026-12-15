@@ -1,5 +1,7 @@
 import {
   isBrowserRelease,
+  validBrowserSize,
+  type BrowserSize,
   type BrowserClientMessage,
   type BrowserFrame,
   type BrowserFrameScope,
@@ -42,7 +44,7 @@ function isTerminal(state: BrowserState) {
 }
 
 function fitsFrameLimits(frame: BrowserFrame) {
-  if (frame.width !== 720 || frame.height !== 1280 || frame.jpeg.length > 666668) return false;
+  if (!validBrowserSize(frame) || frame.jpeg.length > 666668) return false;
   const padding = frame.jpeg.endsWith('==') ? 2 : frame.jpeg.endsWith('=') ? 1 : 0;
   return !((frame.jpeg.length / 4) * 3 - padding > 500000);
 }
@@ -56,7 +58,8 @@ export class BrowserViewer {
   private clock: ReturnType<typeof setInterval> | undefined;
   private alive = false;
   private attempt = 0;
-  private displayedFrame: BrowserFrameScope | null = null;
+  private displayedFrame: (BrowserFrameScope & BrowserSize) | null = null;
+  private size?: BrowserSize;
   private receivedAt = 0;
   private readonly pressedKeys = new Map<string, string>();
   private readonly pressedButtons = new Map<number, 'left' | 'right'>();
@@ -174,6 +177,7 @@ export class BrowserViewer {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({ type: 'admit', token });
+      if (this.size) this.send({ type: 'resize', ...this.size });
     };
     socket.onmessage = (event: MessageEvent<string>) => {
       if (this.socket !== socket || !this.alive) return;
@@ -300,10 +304,16 @@ export class BrowserViewer {
     }
   }
 
+  readonly resize = (size: BrowserSize) => {
+    if (this.size?.width === size.width && this.size.height === size.height) return;
+    this.size = size;
+    this.send({ type: 'resize', ...size });
+  };
+
   readonly displayed = (frame: BrowserFrame) => {
     if (this.view.frame !== frame || this.view.connection !== 'connected') return;
     if (this.send({ type: 'displayed', ...scope(frame) })) {
-      this.displayedFrame = scope(frame);
+      this.displayedFrame = { ...scope(frame), width: frame.width, height: frame.height };
       this.update({ displayed: frame.sequence });
     }
   };
@@ -398,7 +408,7 @@ export class BrowserViewer {
       browserId,
       targetId,
       sequence,
-      scale: rect.width / 720,
+      scale: rect.width / frame.width,
       offsetX: rect.left,
       offsetY: rect.top,
       input,

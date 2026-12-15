@@ -1,6 +1,14 @@
 @domainBrowserService
 Feature: Share a session browser between the bot and its viewers
 
+  Scenario: The first visible viewer controls the shared tab layout
+    Given a running session browser with two viewers
+    And the browser viewer has displayed the first frame
+    When the viewers request different browser sizes
+    Then the browser uses the first viewer's size and rejects clicks on the previous layout
+    When the first browser viewer hides the panel
+    Then the browser uses the remaining viewer's size
+
   Scenario: Dialog decisions outlive fresh pixels but only apply to the current dialog
     Given a running session browser with two viewers
     And the browser viewer has displayed the first frame

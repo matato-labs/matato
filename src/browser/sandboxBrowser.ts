@@ -4,6 +4,8 @@ import { platform, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type BrowserContext } from 'playwright';
 
+import { defaultBrowserSize } from '../shared/browser.ts';
+
 import { BrowserLaunchFailure, BrowserStartupError } from '../domain/browser/index.ts';
 import { ProcessOwnership } from '../pi/processOwnership.ts';
 
@@ -174,7 +176,7 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
       executablePath,
       chromiumSandbox: true,
       headless: true,
-      viewport: { width: 720, height: 1280 },
+      viewport: defaultBrowserSize,
       deviceScaleFactor: 1,
       acceptDownloads: false,
       ignoreHTTPSErrors: false,

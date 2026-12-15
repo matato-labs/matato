@@ -2,10 +2,12 @@ import type { BrowserContext, CDPSession, Page } from 'playwright';
 
 import type { BrowserDriver } from '../domain/browser/index.ts';
 import type { JsonValue } from '../domain/sessions/index.ts';
-import type { BrowserFrame, BrowserInput, BrowserTab } from '../shared/browser.ts';
+import type { BrowserFrame, BrowserInput, BrowserSize, BrowserTab } from '../shared/browser.ts';
 import { BrowserCapture } from './capture.ts';
 import { BrowserInputs } from './input.ts';
 import { createRestrictedMcp, type RestrictedMcp } from './mcp.ts';
+
+type CaptureTargets = ReadonlyMap<string, BrowserSize>;
 
 type FrameSink = (frame: Omit<BrowserFrame, 'generation' | 'browserId' | 'sequence'>) => void;
 
@@ -29,7 +31,7 @@ export class ManagedBrowserDriver implements BrowserDriver {
   private readonly inputs = new BrowserInputs();
   private readonly captures = new Map<string, BrowserCapture>();
   private mcp?: RestrictedMcp;
-  private capturePending?: { targets: Array<string>; sink: FrameSink };
+  private capturePending?: { targets: CaptureTargets; sink: FrameSink };
   private captureTail?: Promise<void>;
   private failed = false;
   private closed = false;
@@ -204,9 +206,9 @@ export class ManagedBrowserDriver implements BrowserDriver {
     return this.inputs.apply(this.page(targetId), input);
   }
 
-  capture(targetIds: Array<string>, sink: FrameSink): Promise<void> {
+  capture(targets: CaptureTargets, sink: FrameSink): Promise<void> {
     if (this.closed) return Promise.resolve();
-    this.capturePending = { targets: targetIds, sink };
+    this.capturePending = { targets, sink };
     return (this.captureTail ??= Promise.resolve().then(() => this.flushCapture()));
   }
 
@@ -223,26 +225,40 @@ export class ManagedBrowserDriver implements BrowserDriver {
     }
   }
 
-  private async updateCapture(targetIds: Array<string>, sink: FrameSink): Promise<void> {
+  private keepCapture(id: string, capture: BrowserCapture, size?: BrowserSize): boolean {
+    if (!size) return false;
+    const page = this.pages.get(id);
+    return capture.matches(size) || !!(page && this.inputs.dialog(page));
+  }
+
+  private async updateCapture(targets: CaptureTargets, sink: FrameSink): Promise<void> {
     if (this.closed) return;
     this.assertReady();
     for (const [id, capture] of this.captures) {
-      if (targetIds.includes(id)) continue;
+      if (this.keepCapture(id, capture, targets.get(id))) continue;
       await capture.close();
       this.captures.delete(id);
     }
-    for (const targetId of targetIds) {
+    for (const [targetId, size] of targets) {
       if (this.captures.has(targetId)) continue;
       const page = this.pages.get(targetId);
       if (!page || page.isClosed()) continue;
-      await this.startCapture(targetId, page, sink);
+      await this.startCapture(targetId, page, size, sink);
     }
   }
 
-  private async startCapture(targetId: string, page: Page, sink: FrameSink): Promise<void> {
+  private async startCapture(
+    targetId: string,
+    page: Page,
+    size: BrowserSize,
+    sink: FrameSink,
+  ): Promise<void> {
     try {
+      const current = page.viewportSize();
+      if (current?.width !== size.width || current.height !== size.height)
+        await page.setViewportSize(size);
       const cdp = await this.context.newCDPSession(page);
-      const capture = new BrowserCapture(cdp, targetId, sink, () => {
+      const capture = new BrowserCapture(cdp, { targetId, ...size }, sink, () => {
         if (!page.isClosed()) this.failed = true;
       });
       this.captures.set(targetId, capture);

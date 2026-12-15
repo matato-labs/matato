@@ -91,8 +91,8 @@ export function loadBrowserImage(image: HTMLImageElement) {
   Object.defineProperties(image, {
     complete: { configurable: true, value: true },
     currentSrc: { configurable: true, value: image.src },
-    naturalWidth: { configurable: true, value: 720 },
-    naturalHeight: { configurable: true, value: 1280 },
+    naturalWidth: { configurable: true, value: Number(image.getAttribute('width')) },
+    naturalHeight: { configurable: true, value: Number(image.getAttribute('height')) },
   });
   image.dispatchEvent(new Event('load'));
 }

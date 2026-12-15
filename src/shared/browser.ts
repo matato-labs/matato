@@ -29,6 +29,18 @@ export type BrowserTab = {
   dialog?: BrowserDialog;
 };
 
+export type BrowserSize = { width: number; height: number };
+
+export const defaultBrowserSize: BrowserSize = { width: 720, height: 1280 };
+export const minBrowserEdge = 100;
+export const maxBrowserEdge = 2560;
+
+export function validBrowserSize({ width, height }: BrowserSize): boolean {
+  return [width, height].every(
+    (edge) => Number.isInteger(edge) && edge >= minBrowserEdge && edge <= maxBrowserEdge,
+  );
+}
+
 export type BrowserState = {
   sessionId: string;
   generation: string | null;
@@ -36,21 +48,19 @@ export type BrowserState = {
   status: BrowserStatus;
   unavailableReason?: 'capacity';
   tabs: Array<BrowserTab>;
-  viewport: { width: 720; height: 1280; deviceScaleFactor: 1 };
+  viewport: BrowserSize & { deviceScaleFactor: 1 };
 };
 
 export type BrowserMetadata = BrowserState;
 
 export type BrowserRuntimeScope = { generation: string; browserId: string };
 
-export type BrowserFrame = {
+export type BrowserFrame = BrowserSize & {
   generation: string;
   browserId: string;
   targetId: string;
   sequence: number;
   capturedAt: number;
-  width: 720;
-  height: 1280;
   jpeg: string;
 };
 
@@ -105,6 +115,7 @@ export type BrowserFrameScope = Pick<
 // and offsets record the origin of the displayed frame in the panel.
 export type BrowserClientMessage =
   | { type: 'admit'; token: string }
+  | ({ type: 'resize' } & BrowserSize)
   | { type: 'visible'; visible: boolean }
   | { type: 'select'; targetId: string }
   | ({ type: 'displayed' } & BrowserFrameScope)

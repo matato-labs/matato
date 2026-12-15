@@ -1,6 +1,6 @@
 import type { CDPSession } from 'playwright';
 
-import type { BrowserFrame } from '../shared/browser.ts';
+import type { BrowserFrame, BrowserSize } from '../shared/browser.ts';
 
 type CapturedFrame = Omit<BrowserFrame, 'generation' | 'browserId' | 'sequence'>;
 type ScreencastFrame = {
@@ -20,10 +20,19 @@ export class BrowserCapture {
 
   constructor(
     private readonly cdp: CDPSession,
-    private readonly targetId: string,
+    private readonly target: BrowserSize & { targetId: string },
     private readonly send: (frame: CapturedFrame) => void,
     private readonly fail: () => void,
   ) {}
+
+  matches(size: BrowserSize): boolean {
+    return this.target.width === size.width && this.target.height === size.height;
+  }
+
+  // Resizing detaches the old session while an ACK or still can be in flight.
+  private readonly reportFailure = (): void => {
+    if (!this.closed) this.fail();
+  };
 
   async start(): Promise<void> {
     this.cdp.on('Page.screencastFrame', this.onFrame);
@@ -31,17 +40,23 @@ export class BrowserCapture {
     await this.cdp.send('Page.startScreencast', {
       format: 'jpeg',
       quality: 60,
-      maxWidth: 720,
-      maxHeight: 1280,
+      maxWidth: this.target.width,
+      maxHeight: this.target.height,
       everyNthFrame: 1,
     });
-    this.stillTimer = setInterval(() => void this.still().catch(this.fail), 1500).unref();
+    this.stillTimer = setInterval(() => void this.still().catch(this.reportFailure), 1500).unref();
   }
 
   private readonly onFrame = (event: ScreencastFrame): void => {
     // ACK precedes all validation, rate limits, hidden-state and backpressure drops.
-    void this.cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(this.fail);
-    if (event.metadata.deviceWidth !== 720 || event.metadata.deviceHeight !== 1280) return;
+    void this.cdp
+      .send('Page.screencastFrameAck', { sessionId: event.sessionId })
+      .catch(this.reportFailure);
+    if (
+      event.metadata.deviceWidth !== this.target.width ||
+      event.metadata.deviceHeight !== this.target.height
+    )
+      return;
     this.queue(event.data);
   };
 
@@ -49,27 +64,29 @@ export class BrowserCapture {
     if (this.closed || this.takingStill) return;
     this.takingStill = true;
     try {
-      const result: { data: string } = await this.cdp.send('Page.captureScreenshot', {
-        format: 'jpeg',
-        quality: 60,
-        captureBeyondViewport: false,
-      });
-      this.queue(result.data);
+      // Detailed desktop pages can exceed the wire limit even when still.
+      for (const quality of [75, 40, 15]) {
+        const { data } = await this.cdp.send('Page.captureScreenshot', {
+          format: 'jpeg',
+          quality,
+          captureBeyondViewport: false,
+        });
+        if (this.closed || this.queue(data)) break;
+      }
     } finally {
       this.takingStill = false;
     }
   }
 
-  private queue(jpeg: string): void {
-    if (this.closed || jpeg.length > 666668 || Buffer.byteLength(jpeg, 'base64') > 500_000) return;
+  private queue(jpeg: string): boolean {
+    if (this.closed || jpeg.length > 666668 || Buffer.byteLength(jpeg, 'base64') > 500_000)
+      return false;
     this.pending = {
-      targetId: this.targetId,
+      ...this.target,
       capturedAt: Date.now(),
-      width: 720,
-      height: 1280,
       jpeg,
     };
-    if (this.timer) return;
+    if (this.timer) return true;
     this.timer = setTimeout(
       () => {
         this.timer = undefined;
@@ -81,6 +98,7 @@ export class BrowserCapture {
       },
       Math.max(0, 100 - (Date.now() - this.lastSent)),
     ).unref();
+    return true;
   }
 
   async close(): Promise<void> {

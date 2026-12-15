@@ -75,7 +75,7 @@ async function fixture(launch?: () => Promise<BrowserDriver>) {
       applied.push(input.text);
     },
     capture: async (targets, sink) => {
-      if (targets.length)
+      if (targets.size)
         sink({ targetId: 'owned', capturedAt: Date.now(), width: 720, height: 1280, jpeg: 'AA==' });
     },
   };
