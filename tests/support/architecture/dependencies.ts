@@ -1,4 +1,4 @@
-import ts from 'tsarch/node_modules/typescript';
+import ts from 'tsarch/node_modules/typescript/lib/typescript.js';
 
 type ModuleReference = { specifier: string; runtime: boolean };
 

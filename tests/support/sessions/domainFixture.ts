@@ -2,8 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { test as base } from 'vitest';
-
 import { createAgentsService } from '../../../src/domain/agents/index.ts';
 import { createSessions } from '../../../src/domain/sessions/index.ts';
 import { createPi } from '../../../src/pi/index.ts';
@@ -14,7 +12,7 @@ import { createTranscripts } from '../../../src/storage/transcripts.ts';
 import { createEnvironment } from '../environment.ts';
 import { createMockPi } from '../pi/mockPi.ts';
 
-function createDomainFixture() {
+export function createDomainFixture() {
   const root = mkdtempSync(join(tmpdir(), 'matato-sessions-'));
   const database = openDatabase(join(root, 'sessions.sqlite3'));
   const repositories = createRepositories(database);
@@ -44,15 +42,4 @@ function createDomainFixture() {
   };
 }
 
-type SessionDomainFixture = ReturnType<typeof createDomainFixture>;
-
-export const test = base.extend<{ domain: SessionDomainFixture }>({
-  domain: async ({ task: _task }, use) => {
-    const domain = createDomainFixture();
-    try {
-      await use(domain);
-    } finally {
-      await domain.close();
-    }
-  },
-});
+export type SessionDomainFixture = ReturnType<typeof createDomainFixture>;

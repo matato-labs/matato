@@ -7,15 +7,31 @@ Shared infrastructure belongs in `tests/support/`, not in production modules.
 ```sh
 npm ci
 npm run check  # Typecheck, lint, format, and architecture checks.
-npm test
+npm test  # Cucumber units, then Vitest integration and UI projects.
+npm run unit
+npm run unit -- --name 'Browser admissions'
 npm run architecture
-npm test -- --project features
-npm test -- --project ui
-npm test -- --project ui -u  # Review snapshot changes before accepting them.
+npx --no-install vitest run --project features
+npm run test:ui
+npm run test:ui -- -u  # Review snapshot changes before accepting them.
 ```
 
-The feature project builds the real UI once, then starts the actual CLI backend
-for each scenario. Each test gets a temporary home, SQLite database, transcripts,
+## Unit tests
+
+Write unit behavior in `tests/**/*.feature` with the official `@cucumber/cucumber`
+runner. Put TypeScript step definitions in a sibling `*.steps.ts` file. See
+`tests/pi/environment.feature` and `tests/pi/environment.steps.ts` for an example.
+`cucumber.mjs` loads the steps with `tsx` and enables strict mode. Each scenario
+gets its own World. Use typed `this` in step functions, not module-level scenario
+state. Cucumber matches step text across files. Reuse shared steps and scope
+cleanup hooks with feature tags. Use Scenario Outlines for equivalent cases with
+different inputs. Keep each original input and observable assertion when changing
+coverage. Do not wrap a test runner or call an entire test from one step.
+
+## Integration and UI tests
+
+The Vitest `features` project builds the real UI once. CLI scenarios start the
+actual backend. Each test gets a temporary home, SQLite database, transcripts,
 workspace, and an ephemeral HTTP port. HTTP and WebSocket connections are real.
 The bed disables telemetry and isolates the user's Pi configuration. On Linux,
 it points credential-store discovery at a nonexistent D-Bus socket. Tests do not
@@ -139,9 +155,9 @@ providers, and native OS credential stores are not part of this fixture.
 
 ## Architecture
 
-`npm run architecture` runs `architecture.test.ts` against the real source and
-`architectureFixtures.test.ts` against temporary projects. The fixture scenarios
-prove that forbidden dependencies fail and valid wiring passes.
+`npm run architecture` runs the `@architecture` scenarios in `tests/architecture.feature`.
+The application scenario checks every rule against the real source. The temporary
+project scenarios prove that forbidden dependencies fail and valid wiring passes.
 
 ```text
 UI -> shared contracts
@@ -235,4 +251,4 @@ checks. The suite is not a replacement for all deleted coverage. Exhaustive tool
 schema matrices, messaging limits, adversarial process-tree failures, and
 desktop/operations remain outside this scope. Live providers and real OS keyrings
 remain unverified. Database-upgrade tests remain excluded.
-Production code and package scripts remain unchanged.
+The Pi extension integration suite uses its own package and test runner.

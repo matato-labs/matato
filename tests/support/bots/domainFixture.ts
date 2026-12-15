@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { test as base, vi } from 'vitest';
+import { fn } from 'jest-mock';
 
 import {
   createBotMessages,
@@ -75,7 +75,7 @@ function createSessionPort(
       const turn = repositories.sessions.turns(id).find((turn) => turn.status === 'running');
       return turn ? botTurn(turn) : null;
     },
-    submitTurn: vi.fn<BotSessionsPort['submitTurn']>((id, input, source) => ({
+    submitTurn: fn<BotSessionsPort['submitTurn']>((id, input, source) => ({
       turn: enqueue(id, input.message, source.key, source.kind),
     })),
     turnBySource: (key) => {
@@ -90,7 +90,7 @@ function createSessionPort(
   return sessions;
 }
 
-function createDomainFixture() {
+export function createDomainFixture() {
   const database = openDatabase(':memory:');
   const repositories = createRepositories(database);
   const profiles = ['Sender', 'Recipient', 'Specialist'].map((name) =>
@@ -148,14 +148,3 @@ function createDomainFixture() {
 }
 
 export type BotDomainFixture = ReturnType<typeof createDomainFixture>;
-
-export const domainTest = base.extend<{ bots: BotDomainFixture }>({
-  bots: async ({ task: _task }, use) => {
-    const bots = createDomainFixture();
-    try {
-      await use(bots);
-    } finally {
-      bots.database.close();
-    }
-  },
-});
