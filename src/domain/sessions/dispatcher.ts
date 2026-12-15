@@ -1,5 +1,6 @@
 import { editorHint } from './presentation.ts';
 import { capText } from './state.ts';
+import { isVoiceTurn } from './voicePrompt.ts';
 
 import { admittedStatuses, imageModelError } from './turns.ts';
 
@@ -7,7 +8,15 @@ import type { Runtime } from './lifecycle.ts';
 
 import type { SessionsService } from './service.ts';
 
-import type { DialogRequest, RpcResponse, Turn } from './types.ts';
+import type { DialogRequest, HostContext, RpcResponse, Turn } from './types.ts';
+
+function turnContext(turn: Turn): HostContext {
+  const origin = turn.source_kind;
+  if (isVoiceTurn(turn)) return { origin, voice: true };
+  if (origin === 'channel' && turn.input.channelContext)
+    return { origin, channel: turn.input.channelContext };
+  return { origin };
+}
 
 function rejectedEditorEvent(turn: Turn, text = turn.input.message): DialogRequest {
   return {
@@ -189,12 +198,7 @@ export class SessionTurnDispatcher {
       const response = await runtime.process.request({
         message: turn.input.message,
         images: turn.input.images?.map((image) => ({ ...image, type: 'image' })),
-        hostContext: {
-          origin: turn.source_kind,
-          ...(turn.source_kind === 'channel' && turn.input.channelContext
-            ? { channel: turn.input.channelContext }
-            : {}),
-        },
+        hostContext: turnContext(turn),
         type: 'prompt',
       });
 

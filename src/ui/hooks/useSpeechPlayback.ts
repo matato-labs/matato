@@ -5,6 +5,7 @@ import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
 const openingCharacters = 240;
+export const liveChunkCharacters = 480;
 const encoder = new TextEncoder();
 
 function chunkEnd(points: Array<string>, start: number, length: number, opening: boolean) {
@@ -36,7 +37,7 @@ export function* speechChunks(text: string, live = false) {
   while (start < points.length) {
     // Live replies stream PCM, so keep adjacent sentences in the same synthesis request.
     const opening = !live && start === 0;
-    const length = live ? 480 : opening ? openingCharacters : points.length;
+    const length = live ? liveChunkCharacters : opening ? openingCharacters : points.length;
     const end = chunkEnd(points, start, length, opening);
     const chunk = points.slice(start, end).join('').trim();
     start = end;

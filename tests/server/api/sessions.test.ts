@@ -347,7 +347,14 @@ test('voice shares the chat queue and cannot bypass a pending approval', async (
   expect((await submit('When do we leave?', next)).status).toBe(202);
   await submitPrompt(bed, session.id, 'Summarize in text.');
   await expect.poll(async () => (await snapshot(bed, session.id)).view.messages.length).toBe(8);
-  expect(promptsFor(bed, session.id)).toHaveLength(4);
+  const spoken = (message: string) =>
+    `[MATATO_PI_HOST_CONTEXT]\n{"origin":"web","voice":true}\n[/MATATO_PI_HOST_CONTEXT]\n\n${message}`;
+  expect(promptsFor(bed, session.id).map((command) => command.message)).toEqual([
+    webPrompt('Book the trip.'),
+    spoken('Berlin.'),
+    spoken('When do we leave?'),
+    webPrompt('Summarize in text.'),
+  ]);
   const completed = await snapshot(bed, session.id);
   await bed.restart();
   expect((await snapshot(bed, session.id)).view.messages).toEqual(completed.view.messages);

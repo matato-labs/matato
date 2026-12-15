@@ -1,6 +1,11 @@
 import type { SessionsService } from './service.ts';
+import type { Turn } from './types.ts';
 
 const source = (id: string, key: string) => `web:voice:${id}:${key}`;
+
+export function isVoiceTurn(turn: Turn) {
+  return turn.source_kind === 'web' && turn.source_key.startsWith(source(turn.session_id, ''));
+}
 
 export function voicePrompts(service: SessionsService) {
   const findVoicePrompt = (id: string, key: string) => service.repo.bySource(source(id, key));
@@ -15,7 +20,7 @@ export function voicePrompts(service: SessionsService) {
       return 'The previous turn has an uncertain outcome. Review the conversation before continuing with text.';
 
     const pending = service.repo.pendingTurns(id);
-    if (pending.some((t) => t.status === 'queued' && t.source_key.startsWith(source(id, ''))))
+    if (pending.some((t) => t.status === 'queued' && isVoiceTurn(t)))
       return 'A voice message is already queued. Wait for the bot to take it.';
 
     return service.submitTurn(id, source(id, key), 'web', { message });

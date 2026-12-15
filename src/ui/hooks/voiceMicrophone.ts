@@ -3,7 +3,8 @@ import type { CaptureFrame } from './voiceCaptureWorklet.ts';
 
 interface CaptureEvents {
   canListen: () => boolean;
-  interrupting: () => boolean;
+  playing: () => boolean;
+  pauseMs: () => number;
   speechStart: (at: number) => void;
   segment: (audio: Blob) => void;
   quiet: (endedAt: number) => void;
@@ -21,8 +22,7 @@ function wave(frames: Array<CaptureFrame['pcm']>, rate: number) {
 }
 
 // Keep breaths in one transcription and give the speaker time to collect their thoughts.
-const segmentPause = 600;
-const messagePause = 2000;
+const segmentPause = 450;
 const leadIn = 480;
 
 function detectSpeech(rate: number, events: CaptureEvents) {
@@ -41,7 +41,7 @@ function detectSpeech(rate: number, events: CaptureEvents) {
   }
 
   function trigger() {
-    if (events.interrupting()) return { threshold: 0.022, required: 320 };
+    if (events.playing()) return { threshold: 0.022, required: 320 };
     return { threshold: 0.014, required: betweenSegments ? 85 : 150 };
   }
 
@@ -63,7 +63,7 @@ function detectSpeech(rate: number, events: CaptureEvents) {
   function waitForSpeech(duration: number) {
     if (!betweenSegments) return;
     silence += duration;
-    if (silence < messagePause || onset > 0) return;
+    if (onset > 0 || silence < events.pauseMs()) return;
     events.quiet(lastVoice);
     reset();
   }

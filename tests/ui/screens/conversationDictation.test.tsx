@@ -9,36 +9,7 @@ import { openConversation, pendingResponse } from '../../support/ui/conversation
 import { desktop } from '../../support/ui/desktop.ts';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
 import { controlSession, seedSession } from '../../support/ui/socket.ts';
-
-function microphone() {
-  const stopTrack = vi.fn();
-  const stream = { getTracks: () => [{ stop: stopTrack }] };
-  const getUserMedia = vi.fn(async () => stream);
-  vi.stubGlobal(
-    'navigator',
-    Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }),
-  );
-  let emit: BrowserRecorder['ondataavailable'] = null;
-  class BrowserRecorder {
-    static isTypeSupported = (type: string) => type === 'audio/webm';
-    mimeType = 'audio/webm;codecs=opus';
-    state = 'inactive';
-    ondataavailable: ((event: { data: Blob }) => void) | null = null;
-    onstop: (() => void) | null = null;
-    start() {
-      this.state = 'recording';
-      emit = this.ondataavailable;
-    }
-    stop() {
-      this.state = 'inactive';
-      this.ondataavailable?.({ data: new Blob(['audio bytes']) });
-      this.onstop?.();
-    }
-  }
-  vi.stubGlobal('MediaRecorder', BrowserRecorder);
-  const chunk = (data: Blob) => emit?.({ data });
-  return { stream, getUserMedia, stopTrack, chunk };
-}
+import { liveAudio, microphone, shortAudio } from '../../support/ui/voice.ts';
 
 it('transcribes raw audio into the latest editable draft without sending a turn', async () => {
   const mic = microphone();
@@ -136,8 +107,7 @@ it('releases a microphone granted after cancellation without uploading audio', a
   expect(mic.stopTrack).toHaveBeenCalledOnce();
   const voice = liveAudio();
   voice.getUserMedia.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   expect(screen.getByText(/Microphone access was denied/)).toBeTruthy();
   fireEvent.click(button('Resume voice'));
   act(() => window.dispatchEvent(new Event('pagehide')));
@@ -176,71 +146,9 @@ it('stops at two minutes and refuses to upload a recording over 10 MiB', async (
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => act(async () => fireEvent.click(button(name)));
 
-// Deliver the short clip on demand. Node 24.22 rejects a BYOB read larger
-// than the remaining bytes if the response has already closed.
-function shortAudio() {
-  const stream = new ReadableStream({
-    type: 'bytes',
-    pull(controller) {
-      controller.enqueue(new Uint8Array(960).fill(20));
-      controller.close();
-      controller.byobRequest?.respond(0);
-    },
-  });
-  return new Response(stream, { headers: { 'content-type': 'application/octet-stream' } });
-}
-
-function liveAudio() {
-  const mic = microphone();
-  const stop = vi.fn();
-  const start = vi.fn<(at: number) => void>();
-  const clock = { now: 1 };
-  const port = { onmessage: vi.fn(), close: vi.fn() };
-  class Worklet {
-    port = port;
-    connect = vi.fn();
-    disconnect = vi.fn();
-  }
-  let suspend: () => void;
-  class Context extends EventTarget {
-    sampleRate = 48_000;
-    get currentTime() {
-      return clock.now;
-    }
-    state: AudioContextState = 'running';
-    constructor() {
-      super();
-      suspend = () => {
-        this.state = 'suspended';
-        this.dispatchEvent(new Event('statechange'));
-      };
-    }
-    audioWorklet = { addModule: vi.fn() };
-    resume = vi.fn(async () => {});
-    close = async () => {};
-    createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: vi.fn() });
-    createBufferSource = () => ({ start, stop, connect: vi.fn(), disconnect: vi.fn() });
-    createBuffer = (_channels: number, samples: number, rate: number) => ({
-      duration: samples / rate,
-      getChannelData: () => new Float32Array(samples),
-    });
-  }
-  vi.stubGlobal('AudioContext', Context);
-  vi.stubGlobal('AudioWorkletNode', Worklet);
-
-  function feed(level: number, ms: number) {
-    const pcm = new Int16Array(1024);
-    act(() => {
-      for (let i = 0; i < (ms * 48) / pcm.length; i++) port.onmessage({ data: { pcm, level } });
-    });
-  }
-  function frames(...levels: Array<number>) {
-    for (const level of levels) feed(level, level ? 560 : 2100);
-  }
-  function suspendAudio() {
-    act(suspend);
-  }
-  return { ...mic, start, stop, frames, feed, suspendAudio, clock };
+async function startVoice() {
+  await click('Open live voice');
+  await click('Start voice');
 }
 
 it('shows live speech on desktop and joins a brief pause into one message', async () => {
@@ -267,6 +175,47 @@ it('shows live speech on desktop and joins a brief pause into one message', asyn
   expect(request.mock.calls[2][1]?.body).toBe('{"message":"Show me the map."}');
 });
 
+it.each([
+  ['Which train?', 750, 950],
+  ['Read it.', 1000, 1200],
+  ['Find Berlin', 1450, 1650],
+  ['I was thinking about.', 1850, 2050],
+  ['Wait…', 1850, 2050],
+] as const)('adapts the end of a turn to “%s”', async (text, before, after) => {
+  const mic = liveAudio();
+  openConversation();
+  const { request } = pendingResponse();
+  request.mockResolvedValueOnce(Response.json({ text }));
+  await startVoice();
+  mic.frames(0.06);
+  mic.feed(0, before);
+  await screen.findByText(text);
+  expect(request).toHaveBeenCalledOnce();
+  mic.feed(0, after - before);
+  await screen.findByText('Sending message…');
+  expect(request.mock.calls[1][1]?.body).toBe(JSON.stringify({ message: text }));
+});
+
+it('holds a completed question if the speaker continues just before the cutoff', async () => {
+  const mic = liveAudio();
+  openConversation();
+  const { request } = pendingResponse();
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Which day?' }))
+    .mockResolvedValueOnce(Response.json({ text: 'And the time?' }));
+  await startVoice();
+  mic.frames(0.06);
+  mic.feed(0, 805);
+  await screen.findByText('Which day?');
+  mic.frames(0.06);
+  mic.feed(0, 550);
+  await screen.findByText('Which day? And the time?');
+  mic.feed(0, 400);
+  await screen.findByText('Sending message…');
+  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'POST', 'PUT']);
+  expect(request.mock.calls[2][1]?.body).toBe('{"message":"Which day? And the time?"}');
+});
+
 it('keeps listening past 30 seconds and while transcription is pending', async () => {
   const mic = liveAudio();
   openConversation();
@@ -274,8 +223,7 @@ it('keeps listening past 30 seconds and while transcription is pending', async (
   request
     .mockResolvedValueOnce(Response.json({ text: 'First' }))
     .mockResolvedValueOnce(Response.json({ text: 'second' }));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.feed(0.06, 31_000);
   await screen.findByText('First second');
   expect(request).toHaveBeenCalledTimes(2);
@@ -300,8 +248,7 @@ it('discards unsent speech and aborts transcription when muted', async () => {
   const mic = liveAudio();
   openConversation();
   const { request, resolve } = pendingResponse();
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06);
   mic.feed(0, 700);
   await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
@@ -320,8 +267,7 @@ it('keeps breaths inside a phrase and ignores brief noise while waiting for the 
   const { request } = pendingResponse();
   request.mockResolvedValueOnce(Response.json({ text: 'All one phrase.' }));
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.feed(0.06, 5000);
   mic.feed(0, 350);
   mic.frames(0.06);
@@ -340,8 +286,7 @@ it('synthesizes a quick reply as one clip instead of splitting off its greeting'
   request
     .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
   request.mockResolvedValueOnce(shortAudio());
@@ -376,8 +321,7 @@ it('keeps the first word continuous when the stream stalls after the first 100 m
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply: 'Berlin.' }))
     .mockResolvedValueOnce(new Response(stream, { headers }));
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await vi.waitFor(() => expect(output.byobRequest).toBeTruthy());
   const push = (ms: number) => act(async () => output.enqueue(new Uint8Array(ms * 48).fill(20)));
@@ -410,8 +354,7 @@ it('prepares only one segment ahead and cancels both streams on stop', async () 
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply }))
     .mockResolvedValueOnce(new Response(new Uint8Array(48_000).fill(20), { headers }));
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await screen.findByText('Speaking');
   await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
@@ -423,15 +366,14 @@ it('prepares only one segment ahead and cancels both streams on stop', async () 
   expect(mic.stop).toHaveBeenCalledTimes(4);
 });
 
-it('plays only the matching turn’s opening sentence early and does not repeat it', async () => {
+it('streams complete sentences of the matching turn and speaks only the remaining final text', async () => {
   const mic = liveAudio();
   const socket = openConversation();
   const { request, resolve } = pendingResponse();
   request
     .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
   request.mockResolvedValueOnce(shortAudio()).mockResolvedValueOnce(shortAudio());
@@ -454,13 +396,76 @@ it('plays only the matching turn’s opening sentence early and does not repeat 
   expect(mic.start).toHaveBeenCalledOnce();
   partial('1', 'Visit Berlin. Take the train.');
   expect(request).toHaveBeenCalledTimes(4);
-  const reply = 'Visit Berlin. Take the train.';
-  await act(async () => resolve(Response.json({ turn_id: '1', status: 'completed', reply })));
+  partial('1', 'Visit Berlin. Take the train. Then');
   await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(2));
+  request.mockResolvedValueOnce(shortAudio());
+  partial('1', 'Visit Berlin. Take the train. Then [walk](https://private.example). More');
+  await act(async () => {});
+  expect(request).toHaveBeenCalledTimes(5);
+  const reply = 'Visit Berlin. Take the train. Then [walk](https://private.example).';
+  await act(async () => resolve(Response.json({ turn_id: '1', status: 'completed', reply })));
+  await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(3));
   expect(request.mock.calls.slice(3).map(([, init]) => init?.body)).toEqual([
     '{"text":"Visit Berlin."}',
     '{"text":"Take the train."}',
+    '{"text":"Then walk."}',
   ]);
+});
+
+it('hears a short correction while Pi is thinking without canceling the bot turn', async () => {
+  const mic = liveAudio();
+  openConversation();
+  const { request } = pendingResponse();
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Which day?' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
+  await startVoice();
+  mic.frames(0.06, 0);
+  await screen.findByText(/Processing · Speak/);
+  const receipt = request.mock.calls[2][1]?.signal;
+
+  request.mockResolvedValueOnce(Response.json({ text: 'Friday.' }));
+  mic.feed(0.018, 210);
+  mic.frames(0);
+  await screen.findByText('Sending message…');
+  expect(receipt?.aborted).toBe(true);
+  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual([
+    'POST',
+    'PUT',
+    'GET',
+    'POST',
+    'PUT',
+  ]);
+  expect(request.mock.calls[4][1]?.body).toBe('{"message":"Friday."}');
+});
+
+it('withdraws revised provisional speech and waits for the final correction', async () => {
+  const mic = liveAudio();
+  const socket = openConversation();
+  const { request, resolve } = pendingResponse();
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'When?' }))
+    .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
+  await startVoice();
+  mic.frames(0.06, 0);
+  await screen.findByText(/Processing · Speak/);
+  request.mockResolvedValueOnce(shortAudio()).mockResolvedValueOnce(shortAudio());
+
+  function partial(sequence: number, content: string) {
+    const blocks = { 0: { type: 'text' as const, content } };
+    const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
+    act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence, view: working }) }));
+  }
+  partial(2, 'Tomorrow. At noon. Take');
+  await screen.findByText('Speaking');
+  partial(3, 'Tomorrow. At three. Take');
+  expect(mic.stop).toHaveBeenCalledOnce();
+  expect(request.mock.calls[3][1]?.signal?.aborted).toBe(true);
+  expect(request.mock.calls[2][1]?.signal?.aborted).toBe(false);
+  const reply = 'Tomorrow. At three.';
+  await act(async () => resolve(Response.json({ turn_id: '1', status: 'completed', reply })));
+  await screen.findByText('Speaking');
+  expect(request.mock.calls[4][1]?.body).toBe(JSON.stringify({ text: reply }));
 });
 
 it.each([100, 500])(
@@ -472,8 +477,7 @@ it.each([100, 500])(
     request
       .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
       .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
-    await click('Open live voice');
-    await click('Start voice');
+    await startVoice();
     mic.frames(0.06, 0);
     await screen.findByText(/Processing · Speak/);
 
@@ -499,8 +503,7 @@ it('stops provisional speech for an approval without losing the final reply', as
   request
     .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await screen.findByText(/Processing · Speak/);
   const wait = request.mock.calls[2][1]?.signal;
@@ -540,8 +543,7 @@ it('interrupts streaming audio without stopping the bot or answering an approval
     .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
     .mockResolvedValueOnce(Response.json({ turn_id: '2', status: 'queued' }));
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await screen.findByText('Speaking');
   await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
@@ -588,8 +590,7 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   act(() => sockets[0].emit({ type: 'snapshot', ...snapshot() }));
   const { request, resolve } = pendingResponse();
   request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
   const [path, put] = request.mock.calls.at(-1)!;
@@ -617,8 +618,7 @@ it.each([200, 404])(
     openConversation();
     const { request } = pendingResponse();
     request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
-    await click('Open live voice');
-    await click('Start voice');
+    await startVoice();
     mic.frames(0.06, 0);
     await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
     const [path, put] = request.mock.calls.at(-1)!;
@@ -634,8 +634,7 @@ it.each([200, 404])(
 
     const body = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
     request.mockResolvedValueOnce(Response.json(body, { status }));
-    await click('Open live voice');
-    await click('Start voice');
+    await startVoice();
     expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
     if (status === 404) {
       expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
@@ -656,8 +655,7 @@ it('releases a microphone granted after audio suspends during setup', async () =
     }),
   );
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   expect(screen.getByText('Starting microphone…')).toBeTruthy();
   mic.suspendAudio();
   expect(screen.getByText(/Audio was interrupted/)).toBeTruthy();
@@ -675,8 +673,7 @@ it('releases the microphone and stops playback when the audio context suspends',
     .mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'completed', reply: 'Berlin.' }))
     .mockResolvedValueOnce(new Response(new Uint8Array(48_000).fill(20), { headers }));
 
-  await click('Open live voice');
-  await click('Start voice');
+  await startVoice();
   mic.frames(0.06, 0);
   await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(4));
   mic.suspendAudio();
