@@ -65,6 +65,7 @@ export class VoiceReply {
   private advanced?: () => void;
   private next = 0;
   private voiced = false;
+  private measuredOutput = false;
   private phrases = new VoicePhrases();
   private started?: Promise<void>;
   private early?: AbortController;
@@ -165,6 +166,8 @@ export class VoiceReply {
       if (first < 0) continue;
       this.voiced = true;
       this.phase('speaking');
+      if (this.measuredOutput) continue;
+      this.measuredOutput = true;
       this.output('first-output', this.turn.endedAt, start + first / speechPcmRate, signal);
     }
   }
@@ -182,6 +185,11 @@ export class VoiceReply {
       node.disconnect();
       this.sources.delete(node);
       this.advanced?.();
+      // A streamed reply can wait for more text with no audio left to interrupt.
+      if (!this.sources.size && this.voiced) {
+        this.voiced = false;
+        this.phase('processing');
+      }
     };
     // Add startup lead only on an empty timeline. A late but on-time block must
     // connect directly to the previous one, even with less than 25 ms left.
@@ -215,5 +223,6 @@ export class VoiceReply {
     this.advanced?.();
     this.next = 0;
     this.voiced = false;
+    this.measuredOutput = false;
   }
 }

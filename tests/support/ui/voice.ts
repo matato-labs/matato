@@ -50,6 +50,7 @@ export function liveAudio() {
   const stop = vi.fn();
   const start = vi.fn<(at: number) => void>();
   const clock = { now: 1 };
+  const sources: Array<{ onended?: () => void }> = [];
   const port = { onmessage: vi.fn(), close: vi.fn() };
   class Worklet {
     port = port;
@@ -74,7 +75,11 @@ export function liveAudio() {
     resume = vi.fn(async () => {});
     close = async () => {};
     createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: vi.fn() });
-    createBufferSource = () => ({ start, stop, connect: vi.fn(), disconnect: vi.fn() });
+    createBufferSource() {
+      const source = { start, stop, connect: vi.fn(), disconnect: vi.fn(), onended: undefined };
+      sources.push(source);
+      return source;
+    }
     createBuffer = (_channels: number, samples: number, rate: number) => ({
       duration: samples / rate,
       getChannelData: () => new Float32Array(samples),
@@ -95,5 +100,8 @@ export function liveAudio() {
   function suspendAudio() {
     act(suspend);
   }
-  return { ...mic, start, stop, frames, feed, suspendAudio, clock };
+  function endClip() {
+    act(() => sources.shift()?.onended?.());
+  }
+  return { ...mic, start, stop, frames, feed, suspendAudio, clock, endClip };
 }

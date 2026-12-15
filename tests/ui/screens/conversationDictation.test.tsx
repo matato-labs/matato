@@ -394,11 +394,14 @@ it('streams complete sentences of the matching turn and speaks only the remainin
   partial('1', 'Visit Berlin. Take');
   await screen.findByText('Speaking');
   expect(mic.start).toHaveBeenCalledOnce();
+  mic.endClip();
+  expect(screen.getByText(/Processing · Speak/)).toBeTruthy();
   partial('1', 'Visit Berlin. Take the train.');
   expect(request).toHaveBeenCalledTimes(4);
   partial('1', 'Visit Berlin. Take the train. Then');
   await vi.waitFor(() => expect(mic.start).toHaveBeenCalledTimes(2));
   request.mockResolvedValueOnce(shortAudio());
+  expect(screen.getByText('Speaking')).toBeTruthy();
   partial('1', 'Visit Berlin. Take the train. Then [walk](https://private.example). More');
   await act(async () => {});
   expect(request).toHaveBeenCalledTimes(5);
