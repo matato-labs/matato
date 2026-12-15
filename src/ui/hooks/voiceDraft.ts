@@ -7,13 +7,32 @@ export class VoiceLimitError extends Error {
   }
 }
 
+export const maxTurnPause = 2000;
+const unfinished =
+  /(?:^|\s)(?:and|or|but|because|so|if|then|the|a|an|to|for|with|about|um|uh|let me|show me|i was thinking)[.!?]?$/iu;
+
+// Estimate a pause from the last transcribed phrase, not from stale earlier text.
+// Transcribers often add a period even after an unfinished thought.
+function pauseFor(text: string) {
+  const end = text.trimEnd();
+  if (!end || /(?:\.{2,}|[…,:;—–-])$/u.test(end) || unfinished.test(end)) return maxTurnPause;
+  if (/[?？]$/u.test(end)) return 850;
+  if (/[.!。！]$/u.test(end)) return 1100;
+  return 1550;
+}
+
 /** A pause and a completed transcription are both required to send one chat turn. */
 export class VoiceDraft {
   private controller = new AbortController();
   private queue = Promise.resolve();
   private queuedBytes = 0;
   private endedAt?: number;
+  private pause = maxTurnPause;
   text = '';
+
+  get pauseMs() {
+    return this.queuedBytes ? maxTurnPause : this.pause;
+  }
 
   constructor(
     private update: () => void,
@@ -43,6 +62,7 @@ export class VoiceDraft {
         this.text = `${this.text} ${text}`.trim();
         if (this.text.length > voiceLimit) return this.fail(new VoiceLimitError());
         this.queuedBytes -= audio.size;
+        this.pause = pauseFor(text);
         this.update();
         this.finish();
       })

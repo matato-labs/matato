@@ -5,7 +5,7 @@ import { speakableText } from '../../shared/speakableText.ts';
 import { api } from '../api.ts';
 import { ApiError } from '../apiRequest.ts';
 import type { SessionView } from '../apiTypes.ts';
-import { VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
+import { maxTurnPause, VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
 import type { useSession } from './useSession.ts';
 import { capture } from './voiceMicrophone.ts';
 import { VoiceReply } from './voicePlayback.ts';
@@ -175,7 +175,9 @@ class Voice {
         !signal.aborted &&
         !['starting', 'sending'].includes(this.state.phase) &&
         !pause(this.view, this.state.turnId),
-      interrupting: () => Boolean(this.reply),
+      // Only guard against playback echo while there is audio to interrupt.
+      playing: () => this.state.phase === 'speaking',
+      pauseMs: () => this.draft?.pauseMs ?? maxTurnPause,
       speechStart: (at) => {
         this.stopReply(at);
         this.draft ??= this.createDraft(context, signal);
