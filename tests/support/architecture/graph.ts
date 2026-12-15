@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 // Use tsarch's pinned compiler; root TypeScript 7 does not expose this parser.
-import ts from 'tsarch/node_modules/typescript';
+import ts from 'tsarch/node_modules/typescript/lib/typescript.js';
 
 import { dependencies } from './dependencies.ts';
 

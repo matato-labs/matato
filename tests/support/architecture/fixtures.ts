@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach } from 'vitest';
 
 const roots: Array<string> = [];
 const moduleContent = 'export const value = 1; export interface Port {}';
@@ -64,6 +63,6 @@ export function projectFixture(
   return join(root, 'tsconfig.json');
 }
 
-afterEach(() => {
+export function removeProjects() {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+}
