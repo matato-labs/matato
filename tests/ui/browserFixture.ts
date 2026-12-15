@@ -42,6 +42,7 @@ export function controlBrowser() {
 
   class BrowserSocket {
     readyState = 1;
+    bufferedAmount = 0;
     onopen: (() => void) | null = null;
     onmessage: ((event: MessageEvent<string>) => void) | null = null;
     onclose: (() => void) | null = null;

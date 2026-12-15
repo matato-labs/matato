@@ -60,6 +60,7 @@ export class BrowserViewer {
   private attempt = 0;
   private displayedFrame: (BrowserFrameScope & BrowserSize) | null = null;
   private size?: BrowserSize;
+  private sentSize?: BrowserSize;
   private receivedAt = 0;
   private readonly pressedKeys = new Map<string, string>();
   private readonly pressedButtons = new Map<number, 'left' | 'right'>();
@@ -93,6 +94,8 @@ export class BrowserViewer {
     this.alive = true;
     document.addEventListener('visibilitychange', this.visibility);
     this.clock = setInterval(() => {
+      // Retry the latest layout after backpressure, even before the first frame.
+      this.flushSize();
       if (this.view.frame) this.update({ age: Math.max(0, performance.now() - this.receivedAt) });
     }, 1000);
     this.visibility();
@@ -177,7 +180,8 @@ export class BrowserViewer {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({ type: 'admit', token });
-      if (this.size) this.send({ type: 'resize', ...this.size });
+      this.sentSize = undefined;
+      this.flushSize();
     };
     socket.onmessage = (event: MessageEvent<string>) => {
       if (this.socket !== socket || !this.alive) return;
@@ -307,8 +311,13 @@ export class BrowserViewer {
   readonly resize = (size: BrowserSize) => {
     if (this.size?.width === size.width && this.size.height === size.height) return;
     this.size = size;
-    this.send({ type: 'resize', ...size });
+    this.flushSize();
   };
+
+  private flushSize() {
+    if (!this.size || this.sentSize === this.size) return;
+    if (this.send({ type: 'resize', ...this.size })) this.sentSize = this.size;
+  }
 
   readonly displayed = (frame: BrowserFrame) => {
     if (this.view.frame !== frame || this.view.connection !== 'connected') return;
