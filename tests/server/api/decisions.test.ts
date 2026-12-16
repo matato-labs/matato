@@ -11,6 +11,29 @@ import { expect, test } from '../../support/fixtures.ts';
 const question = { question: 'Which is a fruit?', options: ['Bread', 'Apple'] };
 const path = '/api/decisions';
 
+function immediateDecisions() {
+  return createDecisionService({
+    providers: [{ info: openaiDecisions.info, choose: async () => 1 }],
+    getProvider: () => 'openai',
+    setProvider: vi.fn(),
+    fetchSecret: () => 'stub',
+  });
+}
+
+test('returns the original option even if the caller edits the list while waiting', async () => {
+  const options = [...question.options];
+  const pending = immediateDecisions().decide({ ...question, options });
+  options[1] = 'Changed';
+  expect(await pending).toEqual({ choice: 'Apple' });
+});
+
+test('rejects a provider result if the caller cancelled before delivery', async () => {
+  const client = new AbortController();
+  const pending = immediateDecisions().decide(question, client.signal);
+  client.abort();
+  await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+});
+
 test('persists the selected provider independently of workspace defaults and requires a shared key', async ({
   bed,
 }) => {

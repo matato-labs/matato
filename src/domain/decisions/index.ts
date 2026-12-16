@@ -72,7 +72,8 @@ export function createDecisionService(deps: Dependencies): DecisionService {
   let active = 0;
 
   async function decide(request: DecisionRequest, client?: AbortSignal): Promise<DecisionResult> {
-    validateRequest(request);
+    const input = { question: request.question, options: [...request.options] };
+    validateRequest(input);
     const provider = providers.get(deps.getProvider() ?? '');
     if (!provider)
       throw new DecisionError('unavailable', 'Select a provider in Settings → Decisions.');
@@ -84,8 +85,9 @@ export function createDecisionService(deps: Dependencies): DecisionService {
     const key = credential(deps.fetchSecret, provider.info);
     active++;
     try {
-      const index = await provider.choose(request, key, signal);
-      return checkedChoice(request.options, index);
+      const index = await provider.choose(input, key, signal);
+      signal.throwIfAborted();
+      return checkedChoice(input.options, index);
     } catch {
       if (timeout.aborted) throw new DecisionError('timeout', 'Decision request timed out.');
       if (signal.aborted) throw new DecisionError('cancelled', 'Decision request cancelled.');

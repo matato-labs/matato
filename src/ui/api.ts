@@ -173,14 +173,15 @@ export const api = {
   respond: (id: string, value: DialogResponse) =>
     request<void>(`${base}/sessions/${part(id)}/respond`, 'POST', value),
 
-  /**
-   * Read project defaults and secret-storage availability.
-   * @returns Configuration and the secret-storage status.
-   */
   decisionSettings: () => request<DecisionSettings>('/api/decisions/settings'),
   selectDecisionProvider: (provider: string | null) =>
     request<void>('/api/decisions/settings', 'PUT', { provider }),
   decide: (input: DecisionRequest) => request<DecisionResult>('/api/decisions', 'POST', input),
+
+  /**
+   * Read project defaults and secret-storage availability.
+   * @returns Configuration and the secret-storage status.
+   */
   settings: () =>
     request<{ configuration: Configuration; secrets_configured: boolean }>(`${base}/settings`),
 
