@@ -1,5 +1,7 @@
 import { BrowserWindow, shell } from 'electron';
 
+import { fileURLToPath } from 'node:url';
+
 import { registerWorkspaceMicrophone } from './workspaceMicrophone.ts';
 
 export class WorkspaceWindow {
@@ -78,6 +80,7 @@ export class WorkspaceWindow {
     if (this.window && !this.window.isDestroyed()) return this.window;
 
     const window = new BrowserWindow({
+      icon: fileURLToPath(new URL('../ui/appIcon.png', import.meta.url)),
       width: 1280,
       height: 860,
       minWidth: 780,

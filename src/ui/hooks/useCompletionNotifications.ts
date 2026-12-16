@@ -34,7 +34,7 @@ async function notify(id: string, signal: AbortSignal) {
     if (signal.aborted) return;
     await registration.showNotification(completionNotice.title, {
       body: completionNotice.body,
-      icon: '/avatars/1.webp',
+      icon: '/appIcon.png',
       tag: `bot-completed-${id}`,
     });
   }
