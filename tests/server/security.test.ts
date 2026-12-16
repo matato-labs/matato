@@ -167,6 +167,9 @@ test.concurrent('external WebView startup allows only a top-level navigation to 
   expect(page.headers).toMatchObject(securityHeaders);
   expect(page.body).toContain('<!doctype html>');
 
+  for (const method of ['HEAD', 'POST'] as const) {
+    expect((await httpRequest(`${bed.url}/`, headers, method)).status).toBe(403);
+  }
   for (const path of ['/?next=1', '/settings', '/api/ui/agents', '/index.html']) {
     expect((await httpRequest(`${bed.url}${path}`, headers)).status).toBe(403);
   }

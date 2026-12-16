@@ -1,4 +1,4 @@
-import { get, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
+import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { text } from 'node:stream/consumers';
 
 import WebSocket from 'ws';
@@ -12,12 +12,12 @@ interface HttpResult {
 export async function httpRequest(
   address: string,
   headers: Record<string, string> = {},
+  method: 'GET' | 'HEAD' | 'POST' = 'GET',
 ): Promise<HttpResult> {
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    get(address, { headers, agent: false, signal: AbortSignal.timeout(5000) }, resolve).once(
-      'error',
-      reject,
-    );
+    request(address, { method, headers, agent: false, signal: AbortSignal.timeout(5000) }, resolve)
+      .once('error', reject)
+      .end();
   });
   return {
     status: response.statusCode ?? 0,
