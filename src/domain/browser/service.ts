@@ -1,3 +1,4 @@
+import { defaultBrowserSize, type BrowserSize } from '../../shared/browser.ts';
 import type {
   BrowserClientMessage,
   BrowserRuntimeScope,
@@ -12,9 +13,9 @@ import {
   type BrowserOwner,
   type BrowserViewer,
 } from './types.ts';
-import { BrowserViewers } from './viewers.ts';
+import { browserSize, BrowserViewers } from './viewers.ts';
 
-const viewport = { width: 720, height: 1280, deviceScaleFactor: 1 } as const;
+const viewport = { ...defaultBrowserSize, deviceScaleFactor: 1 } as const;
 
 export class BrowserService {
   private readonly owners = new Map<string, BrowserOwner>();
@@ -138,7 +139,13 @@ export class BrowserService {
       status: owner.status,
       ...(owner.capacityBlocked ? { unavailableReason: 'capacity' as const } : {}),
       tabs: owner.tabs.map((tab) => ({ ...tab })),
-      viewport,
+      viewport: {
+        ...browserSize(
+          owner,
+          (owner.tabs.find((tab) => tab.botSelected) ?? owner.tabs[0])?.targetId ?? '',
+        ),
+        deviceScaleFactor: 1,
+      },
     };
   }
 
@@ -309,16 +316,12 @@ export class BrowserService {
   private changed(owner: BrowserOwner): void {
     if (owner.closed) return;
     this.viewers.broadcast(owner, this.metadata(owner.session.id));
-    const targets = [
-      ...new Set(
-        [...owner.viewers.values()]
-          .filter(
-            (viewer) =>
-              viewer.visible && owner.tabs.some((tab) => tab.targetId === viewer.targetId),
-          )
-          .map((viewer) => viewer.targetId),
-      ),
-    ];
+    const targets = new Map<string, BrowserSize>();
+    for (const viewer of owner.viewers.values()) {
+      if (!viewer.visible || targets.has(viewer.targetId)) continue;
+      if (!owner.tabs.some((tab) => tab.targetId === viewer.targetId)) continue;
+      targets.set(viewer.targetId, browserSize(owner, viewer.targetId));
+    }
     void owner.driver
       ?.capture(targets, (frame) => {
         this.viewers.frame(owner, frame);

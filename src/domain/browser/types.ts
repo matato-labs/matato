@@ -2,6 +2,7 @@ import type { JsonValue, Session } from '../sessions/index.ts';
 import type {
   BrowserFrame,
   BrowserInput,
+  BrowserSize,
   BrowserServerMessage,
   BrowserTab,
 } from '../../shared/browser.ts';
@@ -42,7 +43,7 @@ export interface BrowserDriver {
   releaseInputs(targetId: string): Promise<void>;
   input(targetId: string, input: BrowserInput): Promise<void>;
   capture(
-    targetIds: Array<string>,
+    targets: ReadonlyMap<string, BrowserSize>,
     frame: (frame: Omit<BrowserFrame, 'generation' | 'browserId' | 'sequence'>) => void,
   ): Promise<void>;
   close(): Promise<void>;
@@ -87,7 +88,7 @@ export type BrowserOwner = {
 
 export type BrowserDisplayFrame = Pick<
   BrowserFrame,
-  'generation' | 'browserId' | 'targetId' | 'sequence' | 'capturedAt'
+  'generation' | 'browserId' | 'targetId' | 'sequence' | 'capturedAt' | 'width' | 'height'
 >;
 
 export type BrowserViewer = {
@@ -95,6 +96,7 @@ export type BrowserViewer = {
   owner: BrowserOwner;
   targetId: string;
   visible: boolean;
+  size?: BrowserSize;
   inputWork?: Promise<void>;
   sentInput?: boolean;
   send(message: BrowserServerMessage): boolean;

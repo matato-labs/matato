@@ -101,6 +101,35 @@ Given<BrowserWorld>('the browser viewer has displayed the first frame', async fu
   this.displayed = displayed;
 });
 
+When<BrowserWorld>('the viewers request different browser sizes', async function () {
+  await this.service.message(this.owner.viewer, { type: 'resize', width: 1400, height: 800 });
+  await this.service.message(this.observer.viewer, { type: 'resize', width: 375, height: 680 });
+});
+
+Then<BrowserWorld>(
+  "the browser uses the first viewer's size and rejects clicks on the previous layout",
+  async function () {
+    this.driver.frame();
+    const next = frame(this.owner.messages);
+    expect(next).toMatchObject({ width: 1400, height: 800 });
+    await expect(
+      this.service.message(this.owner.viewer, {
+        ...input(this.displayed),
+        input: { kind: 'pointer', x: 150, y: 120, action: 'down', button: 'left' },
+      }),
+    ).rejects.toThrow('Browser viewport changed');
+  },
+);
+
+When<BrowserWorld>('the first browser viewer hides the panel', async function () {
+  await this.service.message(this.owner.viewer, { type: 'visible', visible: false });
+});
+
+Then<BrowserWorld>("the browser uses the remaining viewer's size", function () {
+  this.driver.frame();
+  expect(frame(this.observer.messages)).toMatchObject({ width: 375, height: 680 });
+});
+
 When<BrowserWorld>('the browser opens a confirmation dialog', async function () {
   const { driver, displayed } = this;
   let dialogId = 1;

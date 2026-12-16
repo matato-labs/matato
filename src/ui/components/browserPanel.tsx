@@ -280,18 +280,17 @@ function BrowserImage({
   tab: ViewedTab | undefined;
   enabled: boolean;
 }) {
-  if (view.frame)
-    return (
-      <BrowserViewport viewer={viewer} frame={view.frame} dialog={tab?.dialog} enabled={enabled} />
-    );
   if (
-    !tab ||
-    !view.state?.browserId ||
-    ['ended', 'crashed', 'unsupported'].includes(view.state.status)
+    !view.frame &&
+    (!tab ||
+      !view.state?.browserId ||
+      ['ended', 'crashed', 'unsupported'].includes(view.state.status))
   )
     return null;
 
-  return <p className="px-4 py-8 text-sm text-muted">Waiting for the current tab image…</p>;
+  return (
+    <BrowserViewport viewer={viewer} frame={view.frame} dialog={tab?.dialog} enabled={enabled} />
+  );
 }
 
 function BrowserImageStatus({ view, tab }: { view: BrowserView; tab: ViewedTab | undefined }) {

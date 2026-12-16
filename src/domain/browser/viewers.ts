@@ -1,5 +1,7 @@
 import {
+  defaultBrowserSize,
   isBrowserRelease,
+  validBrowserSize,
   type BrowserClientMessage,
   type BrowserFrame,
   type BrowserInput,
@@ -13,6 +15,14 @@ import type {
 } from './types.ts';
 
 type InputMessage = Extract<BrowserClientMessage, { type: 'input' }>;
+
+// A shared tab has one layout. Other viewers fit that layout without stretching it.
+export function browserSize(owner: BrowserOwner, targetId: string) {
+  const first = [...owner.viewers.values()].find(
+    (viewer) => viewer.visible && viewer.targetId === targetId,
+  );
+  return first?.size ?? defaultBrowserSize;
+}
 
 function assertMapping(viewer: BrowserViewer, message: InputMessage): void {
   if (
@@ -116,6 +126,10 @@ export class BrowserViewers {
   ): Promise<void> {
     const owner = this.requireOwner(viewer);
     switch (message.type) {
+      case 'resize':
+        if (!validBrowserSize(message)) throw new Error('Invalid browser viewport');
+        viewer.size = { width: message.width, height: message.height };
+        break;
       case 'visible':
         return this.setVisible(viewer, message.visible);
       case 'select':
@@ -217,6 +231,14 @@ export class BrowserViewers {
       viewer.displayedFrame,
       isBrowserRelease(operation) || dialogDecision,
     );
+    const current = browserSize(viewer.owner, viewer.targetId);
+    if (
+      'x' in operation &&
+      !isBrowserRelease(operation) &&
+      (current.width !== viewer.displayedFrame?.width ||
+        current.height !== viewer.displayedFrame?.height)
+    )
+      throw new Error('Browser viewport changed');
     assertMapping(viewer, message);
   }
 
@@ -241,8 +263,7 @@ export class BrowserViewers {
     owner: BrowserOwner,
     frame: Omit<BrowserFrame, 'generation' | 'browserId' | 'sequence'>,
   ): void {
-    if (owner.closed || frame.jpeg.length > 666668 || frame.width !== 720 || frame.height !== 1280)
-      return;
+    if (owner.closed || frame.jpeg.length > 666668 || !validBrowserSize(frame)) return;
     const next: BrowserFrame = {
       ...frame,
       generation: owner.generation,
@@ -256,7 +277,7 @@ export class BrowserViewers {
     if (!viewer.visible || viewer.targetId !== frame.targetId) return;
     if (!viewer.send({ type: 'frame', ...frame })) return;
     viewer.frame = frame;
-    const { jpeg: _jpeg, width: _width, height: _height, ...metadata } = frame;
+    const { jpeg: _jpeg, ...metadata } = frame;
     viewer.sentFrames.set(frame.sequence, metadata);
     if (viewer.sentFrames.size > 32)
       viewer.sentFrames.delete(viewer.sentFrames.keys().next().value!);
@@ -282,7 +303,10 @@ export class BrowserViewers {
       }
       viewer.send({
         type: 'state',
-        state,
+        state: {
+          ...state,
+          viewport: { ...browserSize(owner, viewer.targetId), deviceScaleFactor: 1 },
+        },
         targetId: viewer.targetId,
       });
     }

@@ -1,6 +1,11 @@
 import { Ajv } from 'ajv';
 
-import { isBrowserKey, type BrowserClientMessage } from '../../shared/browser.ts';
+import {
+  maxBrowserEdge,
+  minBrowserEdge,
+  isBrowserKey,
+  type BrowserClientMessage,
+} from '../../shared/browser.ts';
 import type { JsonObject } from '../../domain/sessions/index.ts';
 
 const text = { type: 'string', minLength: 1, maxLength: 128 };
@@ -20,9 +25,10 @@ function message(type: string, properties: JsonObject = {}): JsonObject {
   return object({ type: { const: type }, ...properties });
 }
 
+const edge = { type: 'integer', minimum: minBrowserEdge, maximum: maxBrowserEdge };
 const coordinates = {
-  x: { type: 'number', minimum: 0, exclusiveMaximum: 720 },
-  y: { type: 'number', minimum: 0, exclusiveMaximum: 1280 },
+  x: { type: 'number', minimum: 0, exclusiveMaximum: maxBrowserEdge },
+  y: { type: 'number', minimum: 0, exclusiveMaximum: maxBrowserEdge },
 };
 const input = {
   oneOf: [
@@ -64,6 +70,7 @@ const validate = new Ajv({
   oneOf: [
     message('admit', { token: text }),
     message('visible', { visible: { type: 'boolean' } }),
+    message('resize', { width: edge, height: edge }),
     message('select', { targetId: text }),
     message('displayed', scope),
     message('input', {

@@ -1,13 +1,13 @@
 import { useEffect, useState, type RefObject, type KeyboardEvent, type PointerEvent } from 'react';
 
-import { isBrowserKey } from '../../shared/browser.ts';
+import { isBrowserKey, type BrowserSize } from '../../shared/browser.ts';
 
 import type { BrowserViewer } from './browserViewer.ts';
 
-function point(rect: DOMRect, clientX: number, clientY: number) {
+function point(rect: DOMRect, clientX: number, clientY: number, { width, height }: BrowserSize) {
   return {
-    x: Math.max(0, Math.min(719, ((clientX - rect.left) / rect.width) * 720)),
-    y: Math.max(0, Math.min(1279, ((clientY - rect.top) / rect.height) * 1280)),
+    x: Math.max(0, Math.min(width - 1, ((clientX - rect.left) / rect.width) * width)),
+    y: Math.max(0, Math.min(height - 1, ((clientY - rect.top) / rect.height) * height)),
   };
 }
 
@@ -32,11 +32,14 @@ function useBrowserWheel(
       if (blocked || !viewer.canInput()) return;
       event.preventDefault();
       const rect = node.getBoundingClientRect();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 1280 : 1;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.naturalHeight : 1;
       viewer.input(
         {
           kind: 'scroll',
-          ...point(rect, event.clientX, event.clientY),
+          ...point(rect, event.clientX, event.clientY, {
+            width: node.naturalWidth,
+            height: node.naturalHeight,
+          }),
           deltaX: Math.max(-1440, Math.min(1440, event.deltaX * unit)),
           deltaY: Math.max(-1440, Math.min(1440, event.deltaY * unit)),
         },
@@ -61,7 +64,10 @@ export function useBrowserInput(
   const pointer = (event: PointerEvent<HTMLImageElement>, action: 'down' | 'up') => {
     if (!(action === 'up' ? viewer.canEdit() : viewer.canInput())) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const location = point(rect, event.clientX, event.clientY);
+    const location = point(rect, event.clientX, event.clientY, {
+      width: event.currentTarget.naturalWidth,
+      height: event.currentTarget.naturalHeight,
+    });
     if (action === 'up') {
       event.preventDefault();
       viewer.pointerUp(event.pointerId, rect, location);
