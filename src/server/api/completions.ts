@@ -1,5 +1,5 @@
 import type { HttpApp } from '../httpLifecycle.ts';
-import { openSocket } from './socket.ts';
+import { monitorSocket, openSocket } from './socket.ts';
 
 import { completionsPath } from '../../shared/completionNotice.ts';
 import type { ApiServices } from './index.ts';
@@ -18,25 +18,10 @@ export function registerCompletions(app: HttpApp, subscribe: ApiServices['subscr
         });
       });
 
-      let alive = true;
-      const heartbeat = setInterval(() => {
-        if (!alive) {
-          socket.terminate();
-          return;
-        }
-        alive = false;
-        socket.ping();
-      }, 25_000);
-
-      socket.on('pong', () => {
-        alive = true;
-      });
+      monitorSocket(socket);
       socket.on('message', () => socket.close(1008, 'Read-only connection'));
       socket.on('error', () => socket.terminate());
-      socket.once('close', () => {
-        clearInterval(heartbeat);
-        unsubscribe();
-      });
+      socket.once('close', unsubscribe);
     }),
   );
 }

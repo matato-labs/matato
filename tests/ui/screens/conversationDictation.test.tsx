@@ -622,7 +622,7 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);
 });
 
-it.each([200, 404])(
+it.each([200, 404, 500])(
   'checks an unconfirmed send after hiding the tab (lookup %i)',
   async (status) => {
     const mic = liveAudio();
@@ -647,7 +647,7 @@ it.each([200, 404])(
     request.mockResolvedValueOnce(Response.json(body, { status }));
     await startVoice();
     expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
-    if (status === 404) {
+    if (status !== 200) {
       expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
       await click('Resume voice');
     }

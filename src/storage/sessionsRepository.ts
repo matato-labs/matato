@@ -432,7 +432,13 @@ function callRecords(db: AppDatabase['db']) {
     hasSpeech: (id: string) => !!speech(id).get(),
 
     hasCalls: (parentId: string) =>
-      !!db.select({ id: calls.id }).from(calls).where(eq(calls.parentId, parentId)).get(),
+      !!db
+        .select({ id: calls.id })
+        .from(calls)
+        .where(
+          and(eq(calls.parentId, parentId), or(isNull(calls.endedAt), exists(speech(calls.id)))),
+        )
+        .get(),
 
     summaries: (parentId: string) =>
       db

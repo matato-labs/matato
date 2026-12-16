@@ -155,7 +155,8 @@ class Voice {
   }
 
   private receiptFailure(error: Error) {
-    if (error instanceof ApiError && error.status === 404) this.pending = undefined;
+    if (!this.callId || (error instanceof ApiError && error.status === 404))
+      this.pending = undefined;
     this.suspend(
       'error',
       'Delivery unconfirmed. Nothing was resent. Check any external actions before retrying.',

@@ -46,6 +46,11 @@ test('a call gives the written session one durable summary, without running a wr
   expect(promptsFor(bed, session.id)).toHaveLength(0);
   expect(promptsFor(bed, call.id)).toHaveLength(2);
   await expect.poll(async () => (await snapshot(bed, call.id)).view.status).toBe('stopped');
+  expect((await bed.request(`${path}/open`, { method: 'POST' })).status).toBe(409);
+  expect(
+    (await bed.request(`${path}/command`, { method: 'POST', json: { type: 'abort' } })).status,
+  ).toBe(409);
+  expect((await snapshot(bed, call.id)).view.status).toBe('stopped');
   await bed.restart();
   expect((await snapshot(bed, session.id)).view.messages).toHaveLength(1);
   await submitPrompt(bed, session.id, 'When should I book?');
@@ -54,6 +59,9 @@ test('a call gives the written session one durable summary, without running a wr
   expect(followUp).toContain(recap);
   expect(followUp).not.toContain('Which train?');
   expect(followUp).not.toContain('Take the U2.');
+  await submitPrompt(bed, session.id, 'Thanks.');
+  await expect.poll(async () => (await snapshot(bed, session.id)).view.messages).toHaveLength(5);
+  expect(promptsFor(bed, session.id)[1].message).toBe(webPrompt('Thanks.'));
   expect(
     (await bed.request(`/api/ui/agents/${agent.id}/reset-session`, { method: 'POST' })).status,
   ).toBe(204);
@@ -61,7 +69,7 @@ test('a call gives the written session one durable summary, without running a wr
 });
 
 test('ending an empty call does not start a worker or post a summary', async ({ bed, expect }) => {
-  const { session } = await createConversation(bed);
+  const { session, agent } = await createConversation(bed);
   const call = await bed.json<{ id: string }>(`/api/ui/sessions/${session.id}/calls`, {
     method: 'POST',
   });
@@ -70,6 +78,10 @@ test('ending an empty call does not start a worker or post a summary', async ({ 
   ).toBe(204);
   expect((await snapshot(bed, session.id)).view.messages).toEqual([]);
   expect(bed.pi.records()).toEqual([]);
+  expect(
+    (await bed.request(`/api/ui/agents/${agent.id}/reset-session`, { method: 'POST' })).status,
+  ).toBe(204);
+  expect(await bed.json('/api/ui/sessions?archived=true')).toMatchObject({ total: 0 });
 });
 
 test('ending during an approval neither approves the action nor replays it after restart', async ({

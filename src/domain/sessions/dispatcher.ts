@@ -1,6 +1,6 @@
 import { editorHint } from './presentation.ts';
 import { capText } from './state.ts';
-import { writtenHistory } from './voiceCalls.ts';
+import { receivedCallNotes, writtenHistory } from './voiceCalls.ts';
 import { isVoiceTurn } from './voicePrompt.ts';
 
 import { admittedStatuses, imageModelError } from './turns.ts';
@@ -20,11 +20,13 @@ function turnContext(service: SessionsService, runtime: Runtime, turn: Turn): Ho
     return { origin, voice: true, writtenHistory: history };
   }
   if (origin === 'web') {
-    const lastUser = runtime.view.messages.findLastIndex((message) => message.role === 'user');
-    const voiceSummaries = service.repo
-      .summaries(turn.session_id)
+    const notes = service.repo.summaries(turn.session_id);
+    if (!notes.length) return { origin };
+
+    const lastDelivery = runtime.view.messages.findLastIndex(receivedCallNotes);
+    const voiceSummaries = notes
       .flatMap(({ position, summary }) =>
-        position !== null && position > lastUser && summary ? [summary] : [],
+        position !== null && position > lastDelivery && summary ? [summary] : [],
       )
       .slice(-3);
     return { origin, voiceSummaries };

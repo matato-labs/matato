@@ -35,6 +35,14 @@ function textOf(message?: Message | null) {
   return content?.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n') ?? '';
 }
 
+/** Other origins also produce user messages. Only a summary-bearing prompt consumes notes. */
+export function receivedCallNotes(message: Message) {
+  return (
+    message.role === 'user' &&
+    textOf(message).startsWith('[MATATO_PI_HOST_CONTEXT]\n{"origin":"web","voiceSummaries":[')
+  );
+}
+
 /** Notes belong to the written history, but must never trigger the written agent. */
 export function withCallNotes(service: SessionsService, id: string): Snapshot {
   const snapshot = service.snapshot(id);
@@ -66,7 +74,7 @@ export function writtenHistory(service: SessionsService, callId: string) {
         '',
       ),
     ).slice(0, Math.min(3000, remaining));
-    if (!text.trim()) continue;
+    if (!text.trim() || text.startsWith('[MATATO_PI_HOST_CONTEXT]')) continue;
     history.unshift({ role: message.role, text });
     remaining -= text.length;
     if (!remaining) break;
@@ -105,7 +113,11 @@ function createCall(service: SessionsService, parentId: string) {
 async function summarize(service: SessionsService, id: string) {
   const source = `voice-summary:${id}`;
   const previous = service.repo.bySource(source);
-  const signal = AbortSignal.timeout(60_000);
+  const endedAt = service.repo.call(id)?.endedAt;
+  if (!endedAt) return unavailable;
+  const remaining = Date.parse(endedAt) + 60_000 - Date.parse(service.now());
+  if (remaining <= 0 && previous?.status !== 'completed') return unavailable;
+  const signal = AbortSignal.timeout(Math.max(0, Math.min(remaining, 60_000)));
   const pending = service.repo.pendingTurns(id);
   if (service.runtimes.get(id)?.view.dialog) return unavailable;
   for (const turn of pending) {
