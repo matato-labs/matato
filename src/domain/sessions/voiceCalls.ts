@@ -4,7 +4,7 @@ import { callSummaryPrompt } from '../../prompt.ts';
 import { displayDocumentPrompt } from '../../shared/attachments.ts';
 
 import type { SessionsService } from './service.ts';
-import type { Message, Snapshot } from './types.ts';
+import type { Message, Snapshot, Turn } from './types.ts';
 
 export type VoiceCall = {
   id: string;
@@ -129,14 +129,14 @@ async function summarize(service: SessionsService, id: string) {
     service.submitTurn(id, source, 'voice_summary', {
       message: callSummaryPrompt,
     });
-  const result = await service.waitTurn(turn.id, { signal });
-  if (
-    result.status !== 'completed' ||
-    result.result?.role !== 'assistant' ||
-    result.result.stopReason === 'toolUse'
-  )
+  return summaryText(await service.waitTurn(turn.id, { signal }));
+}
+
+function summaryText({ status, result }: Turn) {
+  if (status !== 'completed' || result?.role !== 'assistant' || result.stopReason === 'toolUse')
     return unavailable;
-  return textOf(result.result).trim().slice(0, 3000) || unavailable;
+
+  return textOf(result).trim().slice(0, 3000) || unavailable;
 }
 
 async function finishCall(service: SessionsService, id: string) {
