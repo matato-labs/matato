@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `decision_provider` text DEFAULT 'openai';

@@ -35,6 +35,7 @@ export type Settings = {
   model: string | null;
   thinking_level: ThinkingLevel;
   timezone: string;
+  decision_provider: string | null;
   inserted_at: string;
   updated_at: string;
 };
@@ -59,7 +60,9 @@ export type SettingsRepository = {
    * @param attributes - The validated application defaults.
    * @returns The updated settings.
    */
-  update(attributes: ResolvedSettings & { timezone: string }): Settings;
+  update(
+    attributes: (ResolvedSettings & { timezone: string }) | { decision_provider: string | null },
+  ): Settings;
 
   /**
    * List secret metadata without secret values.

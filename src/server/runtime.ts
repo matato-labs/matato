@@ -1,3 +1,5 @@
+import { createDecisionService, type DecisionService } from '../domain/decisions/index.ts';
+import { openaiDecisions } from './decisions/openai.ts';
 import { createSpeechService, type SpeechService } from '../domain/speech/index.ts';
 import { speechGateway } from './speechGateway.ts';
 import { createAgentDeletion } from './agentDeletion.ts';
@@ -213,6 +215,12 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     botMessages,
     channels: channelService,
     browser,
+    decisions: createDecisionService({
+      providers: [openaiDecisions],
+      getProvider: () => settings.get().decision_provider,
+      setProvider: (decision_provider) => repositories.settings.update({ decision_provider }),
+      fetchSecret: settings.fetchSecret,
+    }),
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
       gateway: speechGateway,
@@ -302,6 +310,7 @@ function runtimeLifecycle(
     botMessages: BotMessages;
     channels: Channels;
     bridge: Bridge;
+    decisions: DecisionService;
     speech: SpeechService;
   },
   resources: {
@@ -340,6 +349,7 @@ function runtimeLifecycle(
      */
     async close(ingressClosed: Promise<void>) {
       if (closed) return;
+      services.decisions.close();
       services.speech.close();
       scheduler.stop();
       const sessionsClosed = sessions.close();

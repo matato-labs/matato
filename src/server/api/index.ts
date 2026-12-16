@@ -12,6 +12,7 @@ import { registerInternal } from './internal.ts';
 import { registerConnections } from './connections.ts';
 import { createSnapshots, registerEvents } from './events.ts';
 import { registerCompletions } from './completions.ts';
+import { registerDecisions } from './decisions.ts';
 import { registerSpeech } from './speech.ts';
 import type { ApiServices } from './services.ts';
 
@@ -36,6 +37,7 @@ export function registerApi(app: HttpApp, services: ApiServices): void {
   registerInternal(app, services);
   registerEvents(app, services, snapshots);
   registerCompletions(app, services.subscribeCompletions);
+  registerDecisions(app, services.decisions);
   registerSpeech(app, services.speech);
   registerBrowser(app, services);
   registerBrowserTools(app, services);

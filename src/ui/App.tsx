@@ -11,6 +11,7 @@ import { ChannelsScreen } from './screens/channels.tsx';
 import { DiagnosticsScreen } from './screens/diagnostics.tsx';
 
 import { SettingsScreen } from './screens/settings.tsx';
+import { DecisionSettingsScreen } from './screens/decisionSettings.tsx';
 import { VoiceSettingsScreen } from './screens/voiceSettings.tsx';
 
 import { Workspace } from './screens/workspace.tsx';
@@ -47,6 +48,7 @@ export function App() {
           <Route path="/agents/:id/edit" element={<AgentsScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/settings/channels" element={<ChannelsScreen />} />
+          <Route path="/settings/decisions" element={<DecisionSettingsScreen />} />
           <Route path="/settings/voice" element={<VoiceSettingsScreen />} />
           <Route path="/dashboard/*" element={<DiagnosticsScreen />} />
           <Route path="/dev/dashboard/*" element={<DiagnosticsScreen />} />
