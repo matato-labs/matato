@@ -73,7 +73,7 @@ it('delivers bot notices after browser permission and worker readiness', async (
     });
     expect(showNotification).toHaveBeenCalledExactlyOnceWith(
       'Matato Pi',
-      expect.objectContaining({ body: 'A bot finished work.', icon: '/avatars/1.webp' }),
+      expect.objectContaining({ body: 'A bot finished work.', icon: '/appIcon.png' }),
     );
 
     permission = 'denied';

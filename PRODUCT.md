@@ -53,7 +53,7 @@ The user selected Soft: neutral white and dark backgrounds, with contrast throug
 - `src/domain/botMessages/`: bot messaging implementation.
 - `src/channel/`: channel integrations.
 - `README.md`: current setup and private-access constraints.
-- `public/favicon.ico`: existing application icon.
+- `public/appIcon.png` and `public/favicon.png`: Matato Labs application and browser icons.
 
 No customer proof, measured productivity claims, or guaranteed task coverage were supplied during init. Do not invent them.
 

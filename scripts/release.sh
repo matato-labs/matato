@@ -77,8 +77,7 @@ build() {
   ln -s matatoPi "$app_dir/AppRun"
   ln -s matatoPi "$app_dir/matato-pi"
   cp scripts/matatoPi.desktop "$app_dir/"
-  # The existing favicon is PNG data despite its .ico extension.
-  cp public/favicon.ico "$app_dir/matatoPi.png"
+  cp public/appIcon.png "$app_dir/matatoPi.png"
   output="matato-pi-$version-$arch.AppImage"
   ARCH="$arch" VERSION="$version" appimagetool "$app_dir" "$stage/$output" >&2
   [[ -s $stage/$output && -x $stage/$output ]] || fail 'Missing or non-executable AppImage'
