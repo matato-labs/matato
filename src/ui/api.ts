@@ -20,6 +20,7 @@ import type {
   WebhookSecret,
 } from './apiTypes.ts';
 import { request } from './apiRequest.ts';
+import type { DecisionSettings, DecisionRequest, DecisionResult } from '../shared/decisions.ts';
 import type { VoiceReceipt } from '../shared/speech.ts';
 
 const base = '/api/ui';
@@ -171,6 +172,11 @@ export const api = {
    */
   respond: (id: string, value: DialogResponse) =>
     request<void>(`${base}/sessions/${part(id)}/respond`, 'POST', value),
+
+  decisionSettings: () => request<DecisionSettings>('/api/decisions/settings'),
+  selectDecisionProvider: (provider: string | null) =>
+    request<void>('/api/decisions/settings', 'PUT', { provider }),
+  decide: (input: DecisionRequest) => request<DecisionResult>('/api/decisions', 'POST', input),
 
   /**
    * Read project defaults and secret-storage availability.

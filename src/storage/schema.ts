@@ -24,6 +24,7 @@ export const settings = sqliteTable(
     model: text('model'),
     thinking_level: text('thinking_level').$type<ThinkingLevel>().notNull().default('off'),
     timezone: text('timezone').notNull().default('Europe/Berlin'),
+    decision_provider: text('decision_provider').default('openai'),
     ...timestamps(),
   },
   (table) => [check('settings_singleton', sql`${table.id} = 1`)],

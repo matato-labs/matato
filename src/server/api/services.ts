@@ -7,6 +7,7 @@ import type { Sessions } from '../../domain/sessions/index.ts';
 import type { SettingsService } from '../../domain/settings/index.ts';
 import type { Channels } from '../../channel/index.ts';
 import type { Bridge } from '../security.ts';
+import type { DecisionService } from '../../domain/decisions/index.ts';
 import type { SpeechService } from '../../domain/speech/index.ts';
 
 export interface Diagnostics {
@@ -35,6 +36,7 @@ export interface ApiServices {
   botMessages: BotMessages;
   channels: Channels;
   browser: BrowserService;
+  decisions: DecisionService;
   speech: SpeechService;
   browserOrigin?: string;
   bridge: Bridge;

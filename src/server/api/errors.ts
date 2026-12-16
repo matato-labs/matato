@@ -1,6 +1,7 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
 
+import { DecisionError } from '../../domain/decisions/index.ts';
 import { SpeechError } from '../../domain/speech/index.ts';
 import { BodyError } from '../requestBody.ts';
 import { DomainError, ValidationError } from '../../domain/settings/index.ts';
@@ -172,6 +173,10 @@ function webhookFailure(error: WebhookError, c: HttpContext) {
   return c.json({ error: error.message }, status);
 }
 
+function isProviderError(error: Error): error is DecisionError | SpeechError {
+  return error instanceof DecisionError || error instanceof SpeechError;
+}
+
 /**
  * Install API error mapping that hides unexpected failures from clients.
  * @param app - Hono application whose errors are handled.
@@ -182,8 +187,15 @@ export function registerErrors(app: HttpApp, reportError: (error: Error) => void
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json({ error: error.message }, error.status);
     if (error instanceof WebhookError) return webhookFailure(error, c);
-    if (error instanceof SpeechError) {
-      const status = { unavailable: 503, cancelled: 408, timeout: 504, provider: 502 } as const;
+    if (isProviderError(error)) {
+      const status = {
+        invalid: 422,
+        unavailable: 503,
+        cancelled: 408,
+        timeout: 504,
+        provider: 502,
+        busy: 429,
+      } as const;
       return c.json({ error: error.message }, status[error.code]);
     }
     if (error instanceof ValidationError) return c.json({ errors: error.errors }, 422);

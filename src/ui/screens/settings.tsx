@@ -59,6 +59,7 @@ export function SettingsLayout({ section, children }: { section: string; childre
     { key: 'general', label: 'Settings', path: '/settings' },
     { key: 'channels', label: 'Channels', path: '/settings/channels' },
     { key: 'voice', label: 'Voice', path: '/settings/voice' },
+    { key: 'decisions', label: 'Decisions', path: '/settings/decisions' },
     { key: 'secrets', label: 'Secrets', path: '/settings?section=secrets' },
     { key: 'diagnostics', label: 'Diagnostics', path: '/dashboard' },
   ];
