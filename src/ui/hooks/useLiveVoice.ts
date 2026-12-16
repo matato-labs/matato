@@ -13,7 +13,6 @@ import { VoiceReply } from './voicePlayback.ts';
 
 const labels = {
   off: '',
-  consent: '',
   starting: 'Starting microphone…',
   connecting: 'Connecting call…',
   listening: 'Listening',
@@ -111,7 +110,6 @@ class Voice {
     this.callId = undefined;
     this.suspend('off');
   };
-  offer = () => this.set('consent');
   mute = () =>
     this.suspend('muted', this.pending ? 'Resume to check whether the last message was sent.' : '');
 

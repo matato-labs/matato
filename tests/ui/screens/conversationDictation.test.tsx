@@ -151,8 +151,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => act(async () => fireEvent.click(button(name)));
 
 async function startVoice() {
-  await click('Open live voice');
-  await click('Start voice');
+  await click('Start voice call');
 }
 
 it('shows live speech on desktop and joins a brief pause into one message', async () => {
@@ -164,9 +163,11 @@ it('shows live speech on desktop and joins a brief pause into one message', asyn
     .mockResolvedValueOnce(Response.json({ text: 'Show me' }))
     .mockResolvedValueOnce(Response.json({ text: 'the map.' }));
 
-  await click('Open live voice');
   expect(mic.getUserMedia).not.toHaveBeenCalled();
-  await click('Start voice');
+  await startVoice();
+  expect(mic.getUserMedia).toHaveBeenCalledOnce();
+  expect(screen.getByRole('dialog', { name: 'Live voice' })).toBeTruthy();
+  expect(screen.getByText('Listening')).toBeTruthy();
   mic.frames(0.06);
   mic.feed(0, 1500);
   expect(await screen.findByText('Show me')).toBeTruthy();

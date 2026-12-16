@@ -6,7 +6,6 @@ import {
   Square,
   Mic,
   MicOff,
-  Phone,
   PhoneOff,
   Settings,
   VolumeX,
@@ -41,7 +40,6 @@ export function DictationAction(props: {
   voice?: LiveVoice;
 }) {
   const dictation = useDictation(props.appendTranscript, props.visible ?? true);
-  const offer = props.visible !== false && props.voice?.controls.offer;
   const { phase } = dictation;
   const { label, icon, message } = states[phase];
   return (
@@ -69,7 +67,15 @@ export function DictationAction(props: {
           onClick={dictation.cancel}
         />
       )}
-      {offer && <Action label="Open live voice" icon={AudioLines} iconOnly onClick={offer} />}
+      {props.visible !== false && props.voice && (
+        <Action
+          label="Start voice call"
+          icon={AudioLines}
+          iconOnly
+          disabled={!props.voice.live}
+          onClick={props.voice.controls.resume}
+        />
+      )}
     </>
   );
 }
@@ -103,27 +109,6 @@ function CallDuration() {
   );
 }
 
-function CallConsent({ live }: Pick<LiveVoice, 'live'>) {
-  return (
-    <div id="voice-details" className="mx-auto mt-5 max-w-sm space-y-3 text-pretty text-muted">
-      <p>
-        This call is separate from your chat. The bot can read your recent chat messages. Only a
-        summary goes back to the chat. Matato Pi stores the call transcript separately.
-      </p>
-      <p>
-        OpenAI receives your audio and the text of spoken replies. If enabled, your decision
-        provider checks the transcript to detect when you finish speaking. Matato Pi does not save
-        recordings.
-      </p>
-      {!live && (
-        <p role="status" className="text-warning">
-          Waiting for a connection…
-        </p>
-      )}
-    </div>
-  );
-}
-
 function CallHints({ phase, view, notice }: Pick<LiveVoice, 'phase' | 'view' | 'notice'>) {
   return (
     <>
@@ -140,7 +125,7 @@ function CallStatus({ phase, notice, live, status, view, transcript }: LiveVoice
   const restored = phase === 'disconnected' && live;
 
   return (
-    <div id="voice-details" className="mt-3 min-h-20 space-y-2">
+    <div className="mt-3 min-h-20 space-y-2">
       <div role="status" className="space-y-2">
         <p className="flex items-center justify-center gap-2 text-base font-semibold">
           {active && (
@@ -169,14 +154,6 @@ const control = 'rounded-full! min-h-12 max-[900px]:size-14! max-[900px]:[&_svg]
 const quietControl = `${control} bg-base-content/8! text-base-content! enabled:hover:bg-base-content/15!`;
 
 function micAction({ phase, controls, live }: LiveVoice) {
-  if (phase === 'consent')
-    return {
-      label: 'Start voice',
-      icon: Phone,
-      disabled: !live,
-      onClick: controls.resume,
-      'aria-describedby': 'voice-details',
-    };
   if (['muted', 'disconnected', 'error'].includes(phase))
     return { label: 'Resume voice', icon: Mic, disabled: !live, onClick: controls.resume };
   return { label: 'Mute voice', icon: MicOff, onClick: controls.mute };
@@ -185,7 +162,6 @@ function micAction({ phase, controls, live }: LiveVoice) {
 function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
   const mic = useRef<HTMLButtonElement>(null);
   const { phase, controls } = voice;
-  const consent = phase === 'consent';
   const action = micAction(voice);
   const mute = action.onClick === controls.mute;
 
@@ -202,21 +178,17 @@ function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
         appearance={mute ? 'quiet' : 'primary'}
         className={mute ? quietControl : control}
       />
-      {!consent && (
-        <Action
-          label="Stop reply audio"
-          icon={VolumeX}
-          className={quietControl}
-          disabled={!['processing', 'speaking'].includes(phase)}
-          onClick={stopReply}
-        />
-      )}
       <Action
-        label={consent ? 'Cancel voice' : 'End voice'}
-        icon={consent ? X : PhoneOff}
-        className={
-          consent ? quietControl : `${control} bg-error! text-base-300! hover:bg-error/90!`
-        }
+        label="Stop reply audio"
+        icon={VolumeX}
+        className={quietControl}
+        disabled={!['processing', 'speaking'].includes(phase)}
+        onClick={stopReply}
+      />
+      <Action
+        label="End voice"
+        icon={PhoneOff}
+        className={`${control} bg-error! text-base-300! hover:bg-error/90!`}
         onClick={onEnd}
       />
     </div>
@@ -227,7 +199,6 @@ function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
 export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const bot = name || 'Pi';
-  const consent = voice.phase === 'consent';
 
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -259,18 +230,12 @@ export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps
             className={voice.view?.dialog ? 'size-16' : 'size-[clamp(6rem,20dvh,10rem)]'}
           />
           <h1 id="voice-name" className="mt-2 text-balance">
-            {consent ? `Call ${bot}?` : bot}
+            {bot}
           </h1>
-          {consent ? (
-            <CallConsent live={voice.live} />
-          ) : (
-            <>
-              {voice.callId && <CallDuration key={voice.callId} />}
-              <CallStatus {...voice} />
-            </>
-          )}
+          {voice.callId && <CallDuration key={voice.callId} />}
+          <CallStatus {...voice} />
         </div>
-        {!consent && children}
+        {children}
       </div>
       <CallControls voice={voice} onEnd={end} />
     </dialog>
