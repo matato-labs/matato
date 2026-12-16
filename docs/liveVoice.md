@@ -2,7 +2,7 @@
 
 Use Electron or the private web app. Both use the same voice controls and require microphone access, an audio output, and a secure context (HTTPS or loopback). The app has no login. Keep it private, forward the conversation WebSocket, and disable proxy buffering for `/api/ui/speech/live-playback`.
 
-Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The host needs access to its credential store and the OpenAI Audio API. Dictate, Listen and live voice share this key. Provider charges and retention policies apply. Voice does not change the bot model or reasoning level.
+Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The host needs access to its credential store and the OpenAI Audio API. Dictate, Listen and live voice share this key. Provider charges and retention policies apply. Live calls and their summaries use `openai-codex/gpt-6.2-sol` with low reasoning. Pi needs access to that model. Written chat keeps the bot’s configured model and reasoning level.
 
 1. Select **Open live voice**, read the notice, then select **Start voice** and allow microphone access. Wait for **Listening**. The call shows the bot, duration, current status and draft transcript. Use a headset if you hear echo.
 2. Speak for about a third of a second to interrupt playback, or select **Stop reply audio**. This does not cancel the bot's work. Use the controls in the call to answer approvals and input requests. Speech cannot answer them.

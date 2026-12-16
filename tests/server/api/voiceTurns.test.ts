@@ -8,6 +8,10 @@ test('a call gives the written session one durable summary, without running a wr
 }) => {
   const { session, agent } = await createConversation(bed);
   const parent = `/api/ui/sessions/${session.id}`;
+  await bed.json(`/api/ui/agents/${agent.id}`, {
+    method: 'PATCH',
+    json: { model: 'mock/travel', thinking_level: 'high' },
+  });
   const call = await bed.json<{ id: string }>(`${parent}/calls`, { method: 'POST' });
   const path = `/api/ui/sessions/${call.id}`;
   expect(call).toMatchObject({ decisions: true });
@@ -45,6 +49,13 @@ test('a call gives the written session one durable summary, without running a wr
   });
   expect(promptsFor(bed, session.id)).toHaveLength(0);
   expect(promptsFor(bed, call.id)).toHaveLength(2);
+  const starts = () => bed.pi.records().filter((record) => record.type === 'start');
+  expect(starts()).toMatchObject([
+    {
+      sessionId: call.id,
+      args: expect.arrayContaining(['--model', 'openai-codex/gpt-6.2-sol', '--thinking', 'low']),
+    },
+  ]);
   await expect.poll(async () => (await snapshot(bed, call.id)).view.status).toBe('stopped');
   expect((await bed.request(`${path}/open`, { method: 'POST' })).status).toBe(409);
   expect(
@@ -55,6 +66,10 @@ test('a call gives the written session one durable summary, without running a wr
   expect((await snapshot(bed, session.id)).view.messages).toHaveLength(1);
   await submitPrompt(bed, session.id, 'When should I book?');
   await expect.poll(async () => (await snapshot(bed, session.id)).view.messages).toHaveLength(3);
+  expect(starts().at(-1)).toMatchObject({
+    sessionId: session.id,
+    args: expect.arrayContaining(['--model', 'mock/travel', '--thinking', 'high']),
+  });
   const followUp = promptsFor(bed, session.id)[0].message;
   expect(followUp).toContain(recap);
   expect(followUp).not.toContain('Which train?');

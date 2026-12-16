@@ -14,6 +14,8 @@ import type {
   Snapshot,
 } from './types.ts';
 
+const voiceSettings = { model: 'openai-codex/gpt-6.2-sol', thinkingLevel: 'low' } as const;
+
 export type Runtime = {
   process: PiRuntime;
   generation: string;
@@ -230,7 +232,7 @@ export class SessionLifecycle {
     const process = this.dependencies.pi.start({
       session: metadata,
       profile,
-      ...this.dependencies.resolveSettings(profile),
+      ...(metadata.source === 'voice' ? voiceSettings : this.dependencies.resolveSettings(profile)),
       generation,
       identity: options.identity,
       onEvent: (event) => this.hooks.onEvent(metadata.id, runtime, event),
