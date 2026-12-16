@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { ArrowUp, Check, ListPlus, LoaderCircle, Pencil, Square, X } from 'lucide-react';
 
@@ -20,7 +27,7 @@ import {
 } from './composerAttachments.tsx';
 import { BotPicker, botOptionId, matchingBots } from './botPicker.tsx';
 import { activeStatus } from './transcript.tsx';
-import { DictationAction, VoicePanel, type LiveVoice } from './composerDictation.tsx';
+import { DictationAction, VoiceCall, type LiveVoice } from './composerDictation.tsx';
 
 /**
  * Restore steering and follow-up messages before the current draft.
@@ -72,6 +79,8 @@ interface ComposerProps {
   draft: string;
   appendTranscript: (text: string) => void;
   voice?: LiveVoice;
+  avatarRef?: string | null;
+  voiceRequest?: ReactNode;
   visible?: boolean;
   /**
    * Replace the editor text.
@@ -418,7 +427,16 @@ export function Composer(props: ComposerProps) {
             return removed;
           }}
         />
-        {panel?.open && <VoicePanel {...panel} onEnd={() => input.current?.focus()} />}
+        {panel?.open && (
+          <VoiceCall
+            voice={panel}
+            name={props.name}
+            avatarRef={props.avatarRef}
+            onEnd={() => input.current?.focus()}
+          >
+            {props.voiceRequest}
+          </VoiceCall>
+        )}
         <form
           id="composer-form"
           className="relative"
@@ -474,6 +492,7 @@ export function Composer(props: ComposerProps) {
 
 interface DialogProps {
   dialog: ExtensionDialog;
+  inCall?: boolean;
   pending: boolean;
   /**
    * Submit an extension response or cancellation.
@@ -483,13 +502,13 @@ interface DialogProps {
   respond: (response: DialogResponse) => void;
 }
 
-function DialogInput({ dialog, pending, respond }: DialogProps) {
+function DialogInput({ dialog, pending, respond, inCall }: DialogProps) {
   const [value, setValue] = useState(dialog.prefill || '');
   const base = { type: 'extension_ui_response' as const, id: dialog.id };
 
   return (
     <form
-      id="dialog-form"
+      id={inCall ? 'voice-dialog-form' : 'dialog-form'}
       className="mt-[0.6rem]"
       onSubmit={(event) => {
         event.preventDefault();
@@ -526,19 +545,56 @@ function DialogInput({ dialog, pending, respond }: DialogProps) {
   );
 }
 
-/**
- * Render an extension's select, confirmation, input, or editor request.
- * @param props - Pending dialog, submission state, and response callback.
- * @returns Controls that submit a correlated response or cancellation.
- */
-export function AgentDialog({ dialog, pending, respond }: DialogProps) {
+function DialogOptions({ dialog, pending, respond, inCall }: DialogProps) {
+  const base = { type: 'extension_ui_response' as const, id: dialog.id };
+  const prefix = inCall ? 'voice-' : '';
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {dialog.options?.map((option, index) => {
+        const key = `${option}-${index}`;
+        const button = (
+          <Action
+            id={`${prefix}dialog-option-${index}`}
+            label={option}
+            icon={Check}
+            appearance="primary"
+            aria-busy={pending}
+            key={key}
+            onClick={() => respond({ ...base, value: option })}
+          />
+        );
+
+        if (!inCall) return button;
+
+        return (
+          <div key={key} className="flex max-w-full items-center gap-3 max-[900px]:w-full">
+            <span aria-hidden className="flex-1 min-[900px]:hidden">
+              {option}
+            </span>
+            {button}
+          </div>
+        );
+      })}
+      <Action
+        id={`${prefix}dialog-cancel`}
+        label="Cancel"
+        icon={X}
+        aria-busy={pending}
+        onClick={() => respond({ ...base, cancelled: true })}
+      />
+    </div>
+  );
+}
+
+function useDialogFocus(id: string, inCall?: boolean) {
   const section = useRef<HTMLElement>(null);
   const focused = useRef(false);
-  const base = { type: 'extension_ui_response' as const, id: dialog.id };
 
   useLayoutEffect(() => {
     const previous = document.activeElement;
     const current = section.current;
+    if (inCall) current?.focus();
 
     return () => {
       if (
@@ -549,73 +605,71 @@ export function AgentDialog({ dialog, pending, respond }: DialogProps) {
       )
         previous.focus();
     };
-  }, [dialog.id]);
+  }, [id, inCall]);
+
+  return { section, focused };
+}
+
+function DialogControls(props: DialogProps) {
+  const { dialog, respond, pending, inCall } = props;
+  if (dialog.method === 'select') return <DialogOptions {...props} />;
+  if (dialog.method !== 'confirm') return <DialogInput {...props} />;
+
+  const prefix = inCall ? 'voice-' : '';
+  const base = { type: 'extension_ui_response' as const, id: dialog.id };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Action
+        id={`${prefix}dialog-confirm`}
+        label="Confirm"
+        icon={Check}
+        appearance="primary"
+        aria-busy={pending}
+        onClick={() => respond({ ...base, confirmed: true })}
+      />
+      <Action
+        id={`${prefix}dialog-decline`}
+        label="Decline"
+        icon={X}
+        aria-busy={pending}
+        onClick={() => respond({ ...base, confirmed: false })}
+      />
+    </div>
+  );
+}
+
+/** Render a correlated extension request in the written chat or in the call. */
+export function AgentDialog({ dialog, pending, respond, inCall }: DialogProps) {
+  const prefix = inCall ? 'voice-' : '';
+  const { section, focused } = useDialogFocus(dialog.id, inCall);
 
   return (
     <section
-      id="agent-dialog"
+      id={`${prefix}agent-dialog`}
       ref={section}
+      tabIndex={inCall ? -1 : undefined}
       onFocusCapture={() => {
         focused.current = true;
       }}
       onBlurCapture={(event) => {
         if (event.relatedTarget) focused.current = false;
       }}
-      className="max-h-[40dvh] overflow-y-auto bg-warning/5 p-3 sm:px-8 sm:py-4"
-      aria-labelledby="dialog-title"
+      className={
+        inCall
+          ? 'shrink-0 bg-warning/5 px-6 py-4 focus-visible:-outline-offset-2'
+          : 'max-h-[40dvh] overflow-y-auto bg-warning/5 p-3 sm:px-8 sm:py-4'
+      }
+      aria-labelledby={`${prefix}dialog-title`}
     >
       <p role="status" className="mx-auto max-w-3xl text-sm text-muted">
         {pending ? 'Sending response…' : 'Answer this request using these controls.'}
       </p>
       <div className="mx-auto max-w-3xl" aria-busy={pending}>
-        <h2 id="dialog-title" className="mb-[0.4rem] text-[0.9rem]">
+        <h2 id={`${prefix}dialog-title`} className="mb-[0.4rem] text-[0.9rem]">
           {dialog.title || 'Bot needs input'}
         </h2>
         {dialog.message && <p className="text-muted">{dialog.message}</p>}
-        {dialog.method === 'select' && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {dialog.options?.map((option, index) => (
-              <Action
-                id={`dialog-option-${index}`}
-                label={option}
-                icon={Check}
-                appearance="primary"
-                aria-busy={pending}
-                key={`${option}-${index}`}
-                onClick={() => respond({ ...base, value: option })}
-              />
-            ))}
-            <Action
-              id="dialog-cancel"
-              label="Cancel"
-              icon={X}
-              aria-busy={pending}
-              onClick={() => respond({ ...base, cancelled: true })}
-            />
-          </div>
-        )}
-        {dialog.method === 'confirm' && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Action
-              id="dialog-confirm"
-              label="Confirm"
-              icon={Check}
-              appearance="primary"
-              aria-busy={pending}
-              onClick={() => respond({ ...base, confirmed: true })}
-            />
-            <Action
-              id="dialog-decline"
-              label="Decline"
-              icon={X}
-              aria-busy={pending}
-              onClick={() => respond({ ...base, confirmed: false })}
-            />
-          </div>
-        )}
-        {['input', 'editor'].includes(dialog.method) && (
-          <DialogInput dialog={dialog} pending={pending} respond={respond} />
-        )}
+        <DialogControls dialog={dialog} pending={pending} respond={respond} inCall={inCall} />
       </div>
     </section>
   );

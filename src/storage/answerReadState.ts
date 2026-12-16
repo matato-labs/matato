@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 
 import { type AppDatabase, sqlTimestamp } from './database.ts';
 import { liveAgent, liveTurn } from './liveOwner.ts';
@@ -46,7 +46,7 @@ export function createAnswerReadState(db: AppDatabase['db']) {
         .from(sessions)
         .where(
           and(
-            ne(sessions.source, 'automation'),
+            notInArray(sessions.source, ['automation', 'voice']),
             liveAgent(db, sessions.agent_id),
             inArray(sessions.id, unreadSessions),
           ),

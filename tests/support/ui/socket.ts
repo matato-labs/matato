@@ -4,7 +4,7 @@ import type { SessionReadRequest, SnapshotEvent } from '../../../src/ui/apiTypes
 import { snapshot } from './fixtures.ts';
 
 /** Control delivery and reconnects while running the real session hook. */
-export function controlSession() {
+export function controlSession(initial?: (url: string) => SnapshotEvent | undefined) {
   const sockets: Array<ControlledSocket> = [];
 
   class ControlledSocket {
@@ -18,7 +18,10 @@ export function controlSession() {
     constructor(readonly url: string) {
       sockets.push(this);
       queueMicrotask(() => {
-        if (this.readyState === 1) this.onopen?.();
+        if (this.readyState !== 1) return;
+        this.onopen?.();
+        const event = initial?.(url);
+        if (event) this.emit(event);
       });
     }
 

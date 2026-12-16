@@ -24,7 +24,8 @@ type PromptCommand = Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up
 
 type Command =
   | PromptCommand
-  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' | 'abort' }>;
+  | { type: 'abort' }
+  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' }>;
 
 function required(services: ApiServices, id: string) {
   const session = services.sessions.get(id);
@@ -122,7 +123,7 @@ export function registerSessions(app: HttpApp, services: ApiServices, snapshots:
 
   registerMetadata(app, services);
   registerCommands(app, services);
-  registerVoiceTurns(app, services.sessions);
+  registerVoiceTurns(app, services.sessions, services.decisions);
 
   app.get(
     '/api/ui/sessions/:id/snapshot',
@@ -232,9 +233,10 @@ function registerCommands(app: HttpApp, services: ApiServices): void {
     async (c) => {
       const id = c.req.param('id');
 
-      required(services, id);
-
+      const session = required(services, id);
       const command = c.req.valid('json');
+      if (session.source === 'voice' && command.type !== 'abort')
+        throw new ApiError(409, 'Use voice controls for this call.');
 
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
         await submitPrompt(services, id, command);

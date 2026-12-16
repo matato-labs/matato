@@ -178,7 +178,11 @@ function subscribe(
     }
   });
 
-  return unsubscribe;
+  const release = services.sessions.watchCall(id);
+  return () => {
+    unsubscribe();
+    release?.();
+  };
 }
 
 function readInteger(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {

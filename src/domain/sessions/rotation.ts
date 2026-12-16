@@ -21,7 +21,7 @@ export async function rotateSession(
 
   const prior = service.required(id);
 
-  if (['history', 'automation'].includes(prior.source) || !prior.session_file) return;
+  if (['history', 'automation', 'voice'].includes(prior.source) || !prior.session_file) return;
 
   await service.stopRuntime(id);
   service.assertOpen();
@@ -70,7 +70,7 @@ export function archiveTranscript(
       pi_session_id: replacement?.piId ?? null,
       status: replacement ? 'idle' : 'stopped',
     });
-    repo.insert({
+    const archive = repo.insert({
       ...prior,
       id: randomBytes(9).toString('base64url'),
       source: 'history',
@@ -78,6 +78,8 @@ export function archiveTranscript(
       pinned_at: null,
       archived_at: archivedAt,
     });
+
+    repo.moveCalls(id, archive.id);
 
     if (!replacement && current.unread_turn_ids.length) repo.markRead(id, current.unread_turn_ids);
   });

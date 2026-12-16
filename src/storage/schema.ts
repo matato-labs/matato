@@ -126,7 +126,7 @@ export const remoteSessions = sqliteTable(
     uniqueIndex('remote_sessions_session_file_index').on(table.session_file),
     uniqueIndex('remote_sessions_agent_id_index')
       .on(table.agent_id)
-      .where(sql`${table.source} NOT IN ('automation', 'history')`),
+      .where(sql`${table.source} NOT IN ('automation', 'history', 'voice')`),
     index('remote_sessions_agent_id_archived_at_pinned_at_last_activity_at_id_index').on(
       table.agent_id,
       table.archived_at,
@@ -136,6 +136,22 @@ export const remoteSessions = sqliteTable(
     ),
   ],
 );
+export const voiceCalls = sqliteTable(
+  'voice_calls',
+  {
+    id: text('id')
+      .primaryKey()
+      .references(() => remoteSessions.id),
+    parentId: text('parent_id')
+      .notNull()
+      .references(() => remoteSessions.id),
+    endedAt: text('ended_at'),
+    position: integer('position'),
+    summary: text('summary'),
+  },
+  (table) => [index('voice_calls_parent_index').on(table.parentId, table.endedAt)],
+);
+
 export const automations = sqliteTable(
   'automations',
   {

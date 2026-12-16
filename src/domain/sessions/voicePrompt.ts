@@ -19,6 +19,9 @@ export function voicePrompts(service: SessionsService) {
     if (service.repo.uncertainAdmission(id))
       return 'The previous turn has an uncertain outcome. Review the conversation before continuing with text.';
 
+    const call = service.repo.call(id);
+    if (!call || call.endedAt) return 'Start a live call before sending speech.';
+
     const pending = service.repo.pendingTurns(id);
     if (pending.some((t) => t.status === 'queued' && isVoiceTurn(t)))
       return 'A voice message is already queued. Wait for the bot to take it.';

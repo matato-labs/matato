@@ -1,9 +1,10 @@
+import type { DecisionService } from '../../domain/decisions/index.ts';
 import { capText, waitingStatuses, type Sessions, type Turn } from '../../domain/sessions/index.ts';
 import { voiceLimit, type VoiceReceipt } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
 import { ApiError } from './errors.ts';
 import { noStore, validate } from './input.ts';
-import { object, text } from './schema.ts';
+import { idParams, object, text } from './schema.ts';
 
 const path = '/api/ui/sessions/:id/voice/:utterance';
 const uuid = '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
@@ -27,7 +28,19 @@ function receipt({ id, status, result }: Turn): VoiceReceipt {
   return data;
 }
 
-export function registerVoiceTurns(app: HttpApp, sessions: Sessions) {
+export function registerVoiceTurns(app: HttpApp, sessions: Sessions, decisions: DecisionService) {
+  const lifecycle = validate({ params: idParams, query: object({}) });
+  app.post('/api/ui/sessions/:id/calls', noStore, lifecycle, (c) =>
+    c.json(
+      { id: sessions.startCall(c.req.param('id')), decisions: !!decisions.settings().provider },
+      201,
+    ),
+  );
+  app.post('/api/ui/sessions/:id/hang-up', noStore, lifecycle, (c) => {
+    sessions.endCall(c.req.param('id'));
+    return c.body(null, 204);
+  });
+
   const input = { params, body, query: object({}) };
   const submit = validate<{ message: string }>(input, { limit: 96 * 1024 });
   app.put(path, noStore, submit, (c) => {

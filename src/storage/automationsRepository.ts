@@ -64,7 +64,7 @@ export function createAutomationsRepository({ db }: AppDatabase): AutomationsRep
               .where(
                 and(
                   eq(remoteSessions.agent_id, attributes.agent_id),
-                  notInArray(remoteSessions.source, ['automation', 'history']),
+                  notInArray(remoteSessions.source, ['automation', 'history', 'voice']),
                   liveAgent(db, remoteSessions.agent_id),
                 ),
               )
