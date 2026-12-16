@@ -16,6 +16,22 @@ it('renders a live populated conversation after the seeded WebSocket snapshot', 
   expect(markup(container)).toMatchSnapshot();
 });
 
+it('keeps the written reply and each call summary visible as separate messages', async () => {
+  const messages = [
+    { role: 'user', content: 'When is my train?' },
+    { role: 'assistant', content: 'It leaves at eleven.' },
+    { role: 'custom', content: '**Voice call summary**\n\nLunch at one.' },
+    { role: 'custom', content: '**Voice call summary**\n\nMeet at the station.' },
+  ];
+  seedSession({ type: 'snapshot', ...snapshot({ view: view({ messages }) }) });
+  renderUi(<Conversation id="trip" onMetadata={() => {}} />);
+
+  await screen.findByText('Meet at the station.');
+  expect(screen.getAllByText('Voice call summary')).toHaveLength(2);
+  expect(screen.getByText('Lunch at one.')).toBeTruthy();
+  expect(screen.getByText('It leaves at eleven.')).toBeTruthy();
+});
+
 it('renders the ready empty conversation', async () => {
   seedSession({ type: 'snapshot', ...snapshot({ view: view() }) });
   const { container } = renderUi(<Conversation id="trip" onMetadata={() => {}} />);
