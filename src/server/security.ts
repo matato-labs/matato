@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { HttpApp } from './httpLifecycle.ts';
+import type { HttpApp, HttpContext } from './httpLifecycle.ts';
 
 export interface BridgeScope {
   sessionId: string;
@@ -115,6 +115,27 @@ function allowedOrigin(
   return !origin || origin === external?.origin || (localHost && origin === `http://${host}`);
 }
 
+function isLoopbackHost(host: string | undefined, port: number | undefined) {
+  const match = host?.match(/^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/);
+  return Boolean(match && (match[2] ? Number(match[2]) : 80) === port);
+}
+
+// A native WebView can mark its first document navigation as cross-site.
+// Only serve the static shell, never a deep link, API, or upgrade.
+function isShellNavigation(c: HttpContext) {
+  const { headers, method, url } = c.env.incoming;
+
+  return (
+    method === 'GET' &&
+    url === '/' &&
+    headers.origin === undefined &&
+    headers.referer === undefined &&
+    headers.upgrade === undefined &&
+    headers['sec-fetch-mode'] === 'navigate' &&
+    headers['sec-fetch-dest'] === 'document'
+  );
+}
+
 /**
  * Install loopback and configured external origin ingress protection.
  * @param app - Server to protect before registering application routes.
@@ -127,10 +148,7 @@ export function protectLocalServer(app: HttpApp, externalOrigin?: string) {
   app.use(async (c, next) => {
     const request = c.env.incoming;
     const host = request.headers.host;
-    const match = host?.match(/^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/);
-    const localHost = Boolean(
-      match && (match[2] ? Number(match[2]) : 80) === request.socket.localPort,
-    );
+    const localHost = isLoopbackHost(host, request.socket.localPort);
     const externalHost = external !== undefined && host === external.host;
     if (!localHost && !externalHost) {
       return c.json({ error: 'Invalid Host' }, 403);
@@ -139,7 +157,10 @@ export function protectLocalServer(app: HttpApp, externalOrigin?: string) {
     const origin = request.headers.origin;
     if (!allowedOrigin(origin, host, localHost, external))
       return c.json({ error: 'Invalid Origin' }, 403);
-    if (request.headers['sec-fetch-site'] === 'cross-site')
+    if (
+      request.headers['sec-fetch-site'] === 'cross-site' &&
+      !(externalHost && isShellNavigation(c))
+    )
       return c.json({ error: 'Cross-site request blocked' }, 403);
 
     c.header('X-Content-Type-Options', 'nosniff');

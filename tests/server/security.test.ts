@@ -148,6 +148,42 @@ test('browser deep links load the shell, while missing API and asset URLs stay e
   expect((await partial.arrayBuffer()).byteLength).toBe(8);
 });
 
+test.concurrent('external WebView startup allows only a top-level navigation to the bare shell', async ({
+  expect,
+  onTestFinished,
+}) => {
+  const origin = 'https://workspace.example:8443';
+  const bed = await createTestBed({}, { environment: { MATATO_PI_EXTERNAL_ORIGIN: origin } });
+  onTestFinished(bed.close);
+  const headers = {
+    Host: new URL(origin).host,
+    'Sec-Fetch-Site': 'cross-site',
+    'Sec-Fetch-Mode': 'navigate',
+    'Sec-Fetch-Dest': 'document',
+  };
+
+  const page = await httpRequest(`${bed.url}/`, headers);
+  expect(page.status).toBe(200);
+  expect(page.headers).toMatchObject(securityHeaders);
+  expect(page.body).toContain('<!doctype html>');
+
+  for (const path of ['/?next=1', '/settings', '/api/ui/agents', '/index.html']) {
+    expect((await httpRequest(`${bed.url}${path}`, headers)).status).toBe(403);
+  }
+  const rejected: Array<Record<string, string>> = [
+    { Host: new URL(bed.url).host },
+    { Origin: origin },
+    { Origin: 'https://other.example' },
+    { Referer: 'https://other.example/' },
+    { 'Sec-Fetch-Mode': 'cors' },
+    { 'Sec-Fetch-Dest': 'iframe' },
+  ];
+  for (const change of rejected) {
+    expect((await httpRequest(`${bed.url}/`, { ...headers, ...change })).status).toBe(403);
+  }
+  expect((await webSocketUpgrade(`${bed.url}/`, headers)).status).toBe(403);
+});
+
 test.concurrent('configured external ingress allows only the exact proxy Host and HTTPS Origin', async ({
   expect,
   onTestFinished,
