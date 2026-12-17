@@ -1,5 +1,10 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
 
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+import { correctTranscript } from '../../../src/pi/correctTranscript.ts';
 import { createSpeechService } from '../../../src/domain/speech/index.ts';
 import { registerErrors } from '../../../src/server/api/errors.ts';
 import { registerSpeech } from '../../../src/server/api/speech.ts';
@@ -19,7 +24,7 @@ async function startSpeech() {
     return 'saved-token';
   });
   const diagnostics = vi.fn();
-  const speech = createSpeechService({ fetchSecret, gateway: speechGateway });
+  const speech = createSpeechService({ fetchSecret, gateway: speechGateway, correctTranscript });
   const server = createHttpServer();
   protectLocalServer(server.app);
   registerErrors(server.app, diagnostics);
@@ -41,57 +46,46 @@ async function startSpeech() {
   return { post, playback, speech, fetchSecret, provider, diagnostics };
 }
 
-test('corrects live transcripts with the Voice key and preserves the original on failure', async () => {
+async function installCorrectionPi() {
+  const dir = await mkdtemp(join(tmpdir(), 'matato-correction-'));
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const script = `#!/usr/bin/env node
+    const args = process.argv.slice(2);
+    const option = (name) => args[args.indexOf(name) + 1];
+    const required = ['--no-tools', '--no-session', '--no-extensions', '--no-mcp', '--no-context-files'];
+    if (!required.every(flag => args.includes(flag))) process.exit(1);
+    if (option('--model') !== 'openai-codex/gpt-6.1-terra' || option('--thinking') !== 'off') process.exit(1);
+    const { transcript } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (args.includes(transcript)) process.exit(1);
+    if (transcript === 'stall') return setInterval(() => {}, 1000);
+    const text = JSON.stringify({ transcript: transcript.replace('проверить', 'check') });
+    const stopReason = transcript === 'incomplete' ? 'length' : 'stop';
+    const message = { role: 'assistant', model: 'gpt-6.1-terra', stopReason, content: [{ type: 'text', text }] };
+    console.log(JSON.stringify({ type: 'message_end', message }));
+  `;
+  await writeFile(join(dir, 'pi'), script, { mode: 0o700 });
+  vi.stubEnv('PATH', dir + delimiter + process.env.PATH);
+}
+
+test('corrects live speech with isolated Terra and keeps the original on failure or timeout', async () => {
+  await installCorrectionPi();
   const bed = await startSpeech();
-  const raw = 'Can you проверить the build?';
-  const transcript = 'Can you check the build?';
-  const live = () =>
-    bed.post('live-transcriptions', {
+  const live = async (text: string) => {
+    bed.provider.mockResolvedValueOnce(Response.json({ text }));
+    const response = await bed.post('live-transcriptions', {
       body: new Blob(['speech'], { type: 'audio/wav' }),
     });
-  const message = { content: JSON.stringify({ transcript }) };
-  bed.provider
-    .mockResolvedValueOnce(Response.json({ text: raw }))
-    .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message }] }))
-    .mockResolvedValueOnce(Response.json({ text: raw }))
-    .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message }] }))
-    .mockResolvedValueOnce(Response.json({ text: raw }))
-    .mockResolvedValueOnce(new Response(null, { status: 429 }))
-    .mockResolvedValueOnce(Response.json({ text: '' }));
+    return response.json();
+  };
 
-  expect(await (await live()).json()).toEqual({ text: transcript });
-  const correction = new Request(...bed.provider.mock.calls[1]);
-  expect(correction.url).toBe('https://api.openai.com/v1/chat/completions');
-  expect(correction.headers.get('authorization')).toBe('Bearer saved-token');
-  expect(await correction.json()).toMatchObject({
-    model: 'gpt-4.1-nano',
-    store: false,
-    messages: [
-      { role: 'system', content: expect.stringContaining('English') },
-      { role: 'user', content: JSON.stringify({ transcript: raw }) },
-    ],
-  });
-  expect(await (await live()).json()).toEqual({ text: raw });
-  expect(await (await live()).json()).toEqual({ text: raw });
-  expect(await (await live()).json()).toEqual({ text: '' });
-  expect(bed.provider).toHaveBeenCalledTimes(7);
-});
-
-test('returns the original live transcript when correction times out', async () => {
-  const bed = await startSpeech();
-  const text = 'Check the deployment.';
-  bed.provider.mockResolvedValueOnce(Response.json({ text })).mockImplementationOnce(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
-      }),
-  );
-
-  const response = await bed.post('live-transcriptions', {
-    body: new Blob(['speech'], { type: 'audio/wav' }),
-  });
-  expect(await response.json()).toEqual({ text });
-  expect(bed.provider.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  expect(await live('Can you проверить the build?')).toEqual({ text: 'Can you check the build?' });
+  expect(await live('incomplete')).toEqual({ text: 'incomplete' });
+  expect(await live('stall')).toEqual({ text: 'stall' });
+  expect(await live('')).toEqual({ text: '' });
+  expect(bed.provider).toHaveBeenCalledTimes(4);
 });
 
 test('transcribes recorder bytes and returns only WAV audio for the selected text through Portkey', async () => {

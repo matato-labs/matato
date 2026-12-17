@@ -1,7 +1,7 @@
 type SpeechAudio = Promise<ReadableStream<Uint8Array>>;
 
 export interface SpeechGateway {
-  transcribe(key: string, file: File, signal: AbortSignal, live: boolean): Promise<string>;
+  transcribe(key: string, file: File, signal: AbortSignal): Promise<string>;
   speak(key: string, text: string, signal: AbortSignal, live: boolean): SpeechAudio;
 }
 
@@ -17,6 +17,7 @@ export class SpeechError extends Error {
 type SpeechOptions = {
   fetchSecret(key: string): string;
   gateway: SpeechGateway;
+  correctTranscript(text: string, signal: AbortSignal): Promise<string>;
 };
 
 function credential(fetchSecret: SpeechOptions['fetchSecret']) {
@@ -68,7 +69,11 @@ export function createSpeechService(options: SpeechOptions) {
 
   return {
     transcribe(file: File, signal: AbortSignal, live = false) {
-      return run(signal, (key, active) => options.gateway.transcribe(key, file, active, live));
+      return run(signal, async (key, active) => {
+        const text = await options.gateway.transcribe(key, file, active);
+        if (!live || !text.trim()) return text;
+        return options.correctTranscript(text, active);
+      });
     },
     speak(text: string, signal: AbortSignal, live = false) {
       return run(signal, (key, active) => options.gateway.speak(key, text, active, live));

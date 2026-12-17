@@ -10,7 +10,7 @@ Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The hos
 
 ## How Matato decides when to reply
 
-Matato transcribes audio segments as you speak. For each nonempty live transcript, OpenAI GPT-4.1 nano checks grammar and accidental language switches. It favors English when uncertain and tries to preserve intentional language changes. This uses the Voice key and can incur charges even when Decisions is off. If correction fails or takes more than one second, Matato uses the original transcript. Dictation does not use correction.
+Matato transcribes audio segments as you speak. For each nonempty live transcript, Pi runs `openai-codex/gpt-6.1-terra` with thinking off to check grammar and accidental language switches. It favors English when uncertain and tries to preserve intentional language changes. This uses your Pi Codex account even when Decisions is off. The correction process has no tools or saved session. If Terra is unavailable or correction takes more than 2.5 seconds, Matato uses the original transcript. Dictation does not use correction.
 
 With Decisions off, silence and the latest phrase determine when to send the draft: about 0.85 seconds after questions, 1.1 seconds after other sentences, 1.55 seconds for unpunctuated speech and two seconds after common unfinished English phrases or trailing pauses.
 

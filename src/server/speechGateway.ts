@@ -1,6 +1,5 @@
 import { SpeechError, type SpeechGateway } from '../domain/speech/index.ts';
 import { checkedPcm, speechPcmType } from '../shared/speech.ts';
-import { correctTranscript } from './correctTranscript.ts';
 import { contentType, readBytes } from './requestBody.ts';
 
 type Operation = 'transcriptions' | 'speech';
@@ -109,7 +108,7 @@ async function send(
 }
 
 export const speechGateway: SpeechGateway = {
-  async transcribe(key, file, signal, live) {
+  async transcribe(key, file, signal) {
     const form = new FormData();
     form.set('file', file);
     form.set('model', 'whisper-1');
@@ -118,8 +117,7 @@ export const speechGateway: SpeechGateway = {
     const response = await send(key, 'transcriptions', form, signal);
     const result = (await response.json()) as { text?: string } | null;
     if (typeof result?.text !== 'string') throw invalidResponse();
-    if (!live || !result.text.trim()) return result.text;
-    return correctTranscript(key, result.text, signal);
+    return result.text;
   },
   async speak(key, input, signal, live) {
     const body = JSON.stringify({
