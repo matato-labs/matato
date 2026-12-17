@@ -19,6 +19,7 @@ export interface TextItem {
   text: string;
   timestamp?: number;
   completedReply?: boolean;
+  standalone?: boolean;
   images?: Array<{ data: string; mimeType: string }>;
 }
 
@@ -180,6 +181,7 @@ function messageItems(
       ? {
           ...item,
           timestamp: message.timestamp,
+          standalone: message.role === 'custom',
           completedReply:
             message.role === 'assistant' &&
             (!message.stopReason || ['stop', 'length'].includes(message.stopReason)),
@@ -264,12 +266,13 @@ export function transcriptItems(view: SessionView, start = 0): Array<TimelineIte
   for (const item of view.messages.flatMap((message, index) =>
     messageItems(message, start + index, view.tools ?? {}),
   )) {
-    if (item.kind === 'message' && item.role === 'user') {
+    if (item.kind === 'message' && (item.role === 'user' || item.standalone)) {
       result.push(...finishTurn(current, false, start > 0));
       current = [];
     }
 
-    current.push(item);
+    if (item.kind === 'message' && item.standalone) result.push(item);
+    else current.push(item);
   }
 
   result.push(

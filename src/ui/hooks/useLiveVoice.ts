@@ -6,14 +6,15 @@ import { api } from '../api.ts';
 import { ApiError } from '../apiRequest.ts';
 import type { SessionView } from '../apiTypes.ts';
 import { maxTurnPause, VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
-import type { useSession } from './useSession.ts';
+import { useChatError } from '../components/chatError.tsx';
+import { useSession } from './useSession.ts';
 import { capture } from './voiceMicrophone.ts';
 import { VoiceReply } from './voicePlayback.ts';
 
 const labels = {
   off: '',
-  consent: '',
   starting: 'Starting microphone…',
+  connecting: 'Connecting call…',
   listening: 'Listening',
   recording: 'Listening to your message…',
   transcribing: 'Finishing transcription…',
@@ -26,10 +27,17 @@ const labels = {
 };
 
 type Phase = keyof typeof labels;
-type State = { phase: Phase; notice: string; turnId?: string; transcript?: string };
+type State = {
+  callId?: string;
+  phase: Phase;
+  notice: string;
+  turnId?: string;
+  transcript?: string;
+};
 const off: State = { phase: 'off', notice: '' };
-const interrupted = 'Turn interrupted. Review the conversation before continuing with text.';
-const uncertain = 'Turn outcome uncertain. Review the conversation before continuing with text.';
+const interrupted =
+  'The call was interrupted. End the call and check unfinished actions before retrying.';
+const uncertain = 'The reply is unconfirmed. Check any external actions before retrying.';
 
 function pause(view?: SessionView, turnId?: string) {
   if (view?.dialog) return 'Listening paused';
@@ -45,7 +53,7 @@ function problem(error: Error, phase: Phase) {
   if (error?.name === 'NotFoundError') return 'No microphone found. Connect one and resume voice.';
   if (phase === 'starting') return 'Check your audio device and microphone permissions.';
   if (phase === 'transcribing') return 'Transcription failed. Check Settings → Voice.';
-  return 'Could not read or play the reply. Check the conversation and resume voice.';
+  return 'Could not play the reply. Resume voice to keep talking.';
 }
 
 function checkMicrophone(view?: SessionView) {
@@ -62,15 +70,21 @@ class Voice {
   private active?: AbortController;
   private reply?: VoiceReply;
   private draft?: VoiceDraft;
-  private pending?: string;
+  private pending?: { id: string; key: string };
+  private callId?: string;
+  private decisions = true;
 
   constructor(
     private id: string,
     private publish: (state: State) => void,
+    private report: ReturnType<typeof useChatError>,
   ) {}
 
   private set(phase: Phase, notice = '', turnId = this.state.turnId) {
-    this.state = phase === 'off' ? off : { phase, notice, turnId, transcript: this.draft?.text };
+    this.state =
+      phase === 'off'
+        ? off
+        : { callId: this.callId, phase, notice, turnId, transcript: this.draft?.text };
     this.publish(this.state);
   }
 
@@ -83,8 +97,19 @@ class Voice {
     this.set(phase, notice);
   }
 
-  end = () => this.suspend('off');
-  offer = () => this.set('consent');
+  private hangUp(id: string) {
+    void api
+      .endCall(id)
+      .catch(() =>
+        this.report?.('Could not confirm hang-up. The call will close after disconnecting.'),
+      );
+  }
+
+  end = () => {
+    if (this.callId) this.hangUp(this.callId);
+    this.callId = undefined;
+    this.suspend('off');
+  };
   mute = () =>
     this.suspend('muted', this.pending ? 'Resume to check whether the last message was sent.' : '');
 
@@ -95,13 +120,19 @@ class Voice {
     this.set('listening', 'Reply audio stopped. Bot turns and tool actions are not canceled.');
   };
 
-  sync(view: SessionView | undefined, live: boolean, visible: boolean) {
+  sync(view: SessionView | undefined, live: boolean, visible: boolean, connecting: boolean) {
     this.view = view;
     if (this.state.phase === 'off') return;
     if (!visible || document.hidden) return this.end();
-    if (!live && (this.active || this.state.phase === 'error'))
-      return this.suspend('disconnected', 'No messages will be resent or replayed.');
+    if (connecting) return;
+    if (!live) return this.disconnect();
+    if (this.state.phase === 'connecting') this.set('listening', this.state.notice);
     if (this.active) this.observe(view);
+  }
+
+  private disconnect() {
+    if (this.active || this.state.phase === 'error')
+      this.suspend('disconnected', 'No messages will be resent or replayed.');
   }
 
   private observe(view?: SessionView) {
@@ -122,8 +153,12 @@ class Voice {
   }
 
   private receiptFailure(error: Error) {
-    if (error instanceof ApiError && error.status === 404) this.pending = undefined;
-    this.suspend('error', 'Delivery unconfirmed. Nothing was resent. Check the chat.');
+    if (!this.callId || (error instanceof ApiError && error.status === 404))
+      this.pending = undefined;
+    this.suspend(
+      'error',
+      'Delivery unconfirmed. Nothing was resent. Check any external actions before retrying.',
+    );
   }
 
   private failure = (signal: AbortSignal) => (error: Error) => {
@@ -159,12 +194,19 @@ class Voice {
       checkAudio();
     });
     await Promise.all([resumeAudio, this.listen(context, signal)]);
-    if (!signal.aborted) this.set('listening', this.state.notice);
+    signal.throwIfAborted();
+    if (this.callId) return this.set('listening', this.state.notice);
+
+    const { id, decisions } = await api.startCall(this.id);
+    if (signal.aborted) return this.hangUp(id);
+    this.callId = id;
+    this.decisions = decisions;
+    this.set('connecting', this.state.notice);
   }
 
   private async listen(context: AudioContext, signal: AbortSignal) {
     if (this.pending) {
-      const receipt = await api.voice(this.id, this.pending, signal);
+      const receipt = await api.voice(this.pending.id, this.pending.key, signal);
       signal.throwIfAborted();
       this.pending = undefined;
       if (receipt.status === 'uncertain') return this.suspend('error', uncertain);
@@ -173,7 +215,7 @@ class Voice {
     await capture(context, signal, {
       canListen: () =>
         !signal.aborted &&
-        !['starting', 'sending'].includes(this.state.phase) &&
+        !['starting', 'connecting', 'sending'].includes(this.state.phase) &&
         !pause(this.view, this.state.turnId),
       // Only guard against playback echo while there is audio to interrupt.
       playing: () => this.state.phase === 'speaking',
@@ -197,12 +239,19 @@ class Voice {
 
   private createDraft(context: AudioContext, signal: AbortSignal) {
     return new VoiceDraft(
-      () => this.set(this.state.phase),
-      (message, at) => {
-        this.discardDraft();
-        void this.submit(message, at, context, signal).catch(this.failure(signal));
+      {
+        update: () => this.set(this.draft?.waiting ? 'listening' : this.state.phase),
+        send: (message, at) => {
+          this.discardDraft();
+          void this.submit(message, at, context, signal).catch(this.failure(signal));
+        },
+        fail: (error) => this.suspend('error', problem(error, 'transcribing')),
+        ignored: (notice) => {
+          this.discardDraft();
+          this.set('listening', notice);
+        },
       },
-      (error) => this.suspend('error', problem(error, 'transcribing')),
+      this.decisions,
     );
   }
 
@@ -212,8 +261,10 @@ class Voice {
     this.set('sending');
 
     const key = crypto.randomUUID();
-    this.pending = key;
-    const receipt = await api.voice(this.id, key, signal, { message });
+    const id = this.callId;
+    if (!id) throw new Error('No active call');
+    this.pending = { id, key };
+    const receipt = await api.voice(id, key, signal, { message });
     signal.throwIfAborted();
     this.pending = undefined;
     this.set('processing', '', receipt.turn_id);
@@ -222,20 +273,23 @@ class Voice {
     );
     this.reply = reply;
     if (waitingForVoice.some((status) => receipt.status === status)) this.observe(this.view);
-    await this.answer(reply, key, receipt).catch(this.failure(reply.abort.signal));
+    await this.answer(reply, id, key, receipt).catch(this.failure(reply.abort.signal));
   }
 
-  private async answer(reply: VoiceReply, key: string, receipt: VoiceReceipt) {
+  private async answer(reply: VoiceReply, id: string, key: string, receipt: VoiceReceipt) {
     const { signal } = reply.abort;
     let next = receipt;
     while (waitingForVoice.some((status) => next.status === status)) {
-      next = await api.voice(this.id, key, signal, 'wait');
+      next = await api.voice(id, key, signal, 'wait');
       signal.throwIfAborted();
       if (next.turn_id !== receipt.turn_id) throw new Error('Voice receipt changed');
     }
     if (next.status === 'uncertain') return this.suspend('error', uncertain);
     if (next.status !== 'completed')
-      return this.suspend('error', 'Turn unfinished. Check the chat before trying again.');
+      return this.suspend(
+        'error',
+        'The bot did not finish. Check any external actions before trying again.',
+      );
     const text = speakableText(next.reply ?? '');
     if (!this.view?.dialog) await reply.finish(text);
     if (signal.aborted) return;
@@ -246,15 +300,24 @@ class Voice {
 
 export function useLiveVoice(id: string, session: ReturnType<typeof useSession>, visible: boolean) {
   const [state, setState] = useState(off);
-  const [controls] = useState(() => new Voice(id, setState));
-  const view = session.snapshot?.view;
-  const live = session.connection === 'live';
+  const report = useChatError();
+  const [controls] = useState(() => new Voice(id, setState, report));
+  const call = useSession(state.callId);
+  const view = state.callId ? call.snapshot?.view : undefined;
+  const ended = !!state.callId && !!call.snapshot?.metadata?.archived_at;
+  const connecting = !!state.callId && call.connection === 'connecting';
+  const live = (state.callId ? call : session).connection === 'live';
   useLayoutEffect(() => {
-    const sync = () => controls.sync(view, live, visible);
+    if (ended) {
+      controls.end();
+      report?.('The call ended while disconnected. Start a new call to continue.');
+      return;
+    }
+    const sync = () => controls.sync(view, live, visible, connecting);
     sync();
     document.addEventListener('visibilitychange', sync);
     return () => document.removeEventListener('visibilitychange', sync);
-  }, [view, live, visible, controls]);
+  }, [view, live, visible, controls, connecting, ended, report]);
   useLayoutEffect(() => {
     window.addEventListener('pagehide', controls.end);
     return () => {
@@ -267,5 +330,5 @@ export function useLiveVoice(id: string, session: ReturnType<typeof useSession>,
   const paused = ['listening', 'processing'].includes(phase) && pause(view, turnId);
   const status = paused || labels[phase];
   const open = phase !== 'off';
-  return { ...state, controls, live, view, open, status };
+  return { ...state, controls, live, view, open, status, session: call };
 }

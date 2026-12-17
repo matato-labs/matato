@@ -5,10 +5,13 @@ import {
   asc,
   desc,
   eq,
+  exists,
   inArray,
   isNotNull,
   isNull,
+  ne,
   notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -27,7 +30,7 @@ import type {
 import { createAnswerReadState } from './answerReadState.ts';
 import { type AppDatabase, sqlTimestamp } from './database.ts';
 import { liveAgent, liveTurn } from './liveOwner.ts';
-import { agents, remoteSessions, sessionTurns } from './schema.ts';
+import { agents, remoteSessions, sessionTurns, voiceCalls } from './schema.ts';
 
 const admitted: Array<TurnStatus> = ['dispatching', 'running', 'waiting', 'uncertain'];
 
@@ -84,6 +87,7 @@ function sessionQueries(db: AppDatabase['db']) {
         .where(
           and(
             visible,
+            ne(sessions.source, 'voice'),
             filters.archived ? isNotNull(sessions.archived_at) : isNull(sessions.archived_at),
             sql`instr(lower(${sessions.name}), ${search}) > 0`,
             filters.agentId === undefined
@@ -106,7 +110,10 @@ function sessionQueries(db: AppDatabase['db']) {
 
     forAgent: (agentId: number) =>
       find(
-        and(eq(sessions.agent_id, agentId), notInArray(sessions.source, ['automation', 'history'])),
+        and(
+          eq(sessions.agent_id, agentId),
+          notInArray(sessions.source, ['automation', 'history', 'voice']),
+        ),
       ),
 
     byTranscript: (path: string) => find(eq(sessions.session_file, path)),
@@ -387,6 +394,74 @@ function turnMutations(
   };
 }
 
+function callRecords(db: AppDatabase['db']) {
+  const calls = voiceCalls;
+  const byId = (id: string) => eq(calls.id, id);
+  const speech = (id: string | typeof calls.id) =>
+    db
+      .select({ id: sessionTurns.id })
+      .from(sessionTurns)
+      .where(and(eq(sessionTurns.session_id, id), eq(sessionTurns.source_kind, 'web')));
+
+  return {
+    createCall(id: string, parentId: string) {
+      db.insert(calls).values({ id, parentId }).run();
+    },
+
+    call: (id: string) => db.select().from(calls).where(byId(id)).get(),
+
+    unfinishedCalls: () =>
+      db
+        .select()
+        .from(calls)
+        .where(
+          and(
+            isNull(calls.summary),
+            or(isNull(calls.endedAt), exists(speech(calls.id))),
+            inArray(
+              calls.id,
+              db
+                .select({ id: remoteSessions.id })
+                .from(remoteSessions)
+                .where(liveAgent(db, remoteSessions.agent_id)),
+            ),
+          ),
+        )
+        .all(),
+
+    hasSpeech: (id: string) => !!speech(id).get(),
+
+    hasCalls: (parentId: string) =>
+      !!db
+        .select({ id: calls.id })
+        .from(calls)
+        .where(
+          and(eq(calls.parentId, parentId), or(isNull(calls.endedAt), exists(speech(calls.id)))),
+        )
+        .get(),
+
+    summaries: (parentId: string) =>
+      db
+        .select()
+        .from(calls)
+        .where(and(eq(calls.parentId, parentId), isNotNull(calls.summary)))
+        .orderBy(asc(calls.position), asc(calls.endedAt), asc(calls.id))
+        .all(),
+
+    endCall(id: string, endedAt: string) {
+      db.update(calls).set({ endedAt }).where(byId(id)).run();
+    },
+
+    saveSummary(id: string, position: number, summary: string) {
+      db.update(calls).set({ position, summary }).where(byId(id)).run();
+    },
+
+    moveCalls(parentId: string, archiveId: string) {
+      db.update(calls).set({ parentId: archiveId }).where(eq(calls.parentId, parentId)).run();
+    },
+  };
+}
+
 /** Creates session records and durable turn queue operations on one SQLite connection. */
 export function createSessionsRepository(db: AppDatabase['db']): SessionsRepository {
   const records = createSessionRecords(db);
@@ -394,6 +469,7 @@ export function createSessionsRepository(db: AppDatabase['db']): SessionsReposit
 
   return {
     ...records,
+    ...callRecords(db),
     ...queries,
     enqueue: enqueueOperation(db, records.transaction, queries.bySource),
     ...turnMutations(db, records.transaction, queries.getTurn),

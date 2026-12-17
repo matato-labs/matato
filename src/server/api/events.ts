@@ -1,6 +1,6 @@
 import type { HttpApp } from '../httpLifecycle.ts';
 import { guard, validate } from './input.ts';
-import { openSocket } from './socket.ts';
+import { monitorSocket, openSocket } from './socket.ts';
 import type { WebSocket } from 'ws';
 
 import type { SessionReadRequest, SnapshotEvent } from '../../shared/apiTypes.ts';
@@ -125,7 +125,7 @@ export async function sendSnapshot(
 }
 
 function subscribe(
-  socket: LiveSocket,
+  socket: WebSocket,
   id: string,
   {
     services,
@@ -178,7 +178,12 @@ function subscribe(
     }
   });
 
-  return unsubscribe;
+  const release = services.sessions.watchCall(id);
+  if (release) monitorSocket(socket);
+  return () => {
+    unsubscribe();
+    release?.();
+  };
 }
 
 function readInteger(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {

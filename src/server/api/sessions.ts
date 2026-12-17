@@ -24,12 +24,16 @@ type PromptCommand = Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up
 
 type Command =
   | PromptCommand
-  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' | 'abort' }>;
+  | { type: 'abort' }
+  | Extract<RpcCommand, { type: 'set_model' | 'set_thinking_level' }>;
 
 function required(services: ApiServices, id: string) {
   const session = services.sessions.get(id);
 
   if (!session) throw new ApiError(404, 'Session not found');
+
+  if (session.source === 'voice' && session.archived_at)
+    throw new ApiError(409, 'This call has ended.');
 
   return session;
 }
@@ -122,7 +126,7 @@ export function registerSessions(app: HttpApp, services: ApiServices, snapshots:
 
   registerMetadata(app, services);
   registerCommands(app, services);
-  registerVoiceTurns(app, services.sessions);
+  registerVoiceTurns(app, services.sessions, services.decisions);
 
   app.get(
     '/api/ui/sessions/:id/snapshot',
@@ -163,7 +167,8 @@ function registerMetadata(app: HttpApp, services: ApiServices): void {
       body: object({ name: nullableText, pinned_at: nullableText, archived_at: nullableText }),
     }),
     (c) => {
-      required(services, c.req.param('id'));
+      const session = required(services, c.req.param('id'));
+      if (session.source === 'voice') throw new ApiError(409, 'Use voice controls for this call.');
 
       const metadata = c.req.valid('json');
       if (metadata.name === null) throw new ApiError(422, 'Name is required');
@@ -232,9 +237,10 @@ function registerCommands(app: HttpApp, services: ApiServices): void {
     async (c) => {
       const id = c.req.param('id');
 
-      required(services, id);
-
+      const session = required(services, id);
       const command = c.req.valid('json');
+      if (session.source === 'voice' && command.type !== 'abort')
+        throw new ApiError(409, 'Use voice controls for this call.');
 
       if (command.type === 'prompt' || command.type === 'follow_up' || command.type === 'steer') {
         await submitPrompt(services, id, command);

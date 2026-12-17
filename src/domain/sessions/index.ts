@@ -1,6 +1,7 @@
 import { SessionsService } from './service.ts';
 import { activeStatuses } from './state.ts';
 import { submitWebPrompt } from './webPrompt.ts';
+import { voiceCalls, withCallNotes } from './voiceCalls.ts';
 import { voicePrompts } from './voicePrompt.ts';
 import { withAgentDeletion } from './deletion.ts';
 
@@ -241,7 +242,7 @@ function runtimeApi(service: SessionsService) {
      * @returns The current view and notification sequence.
      * @throws An error if the offline session or transcript cannot be read.
      */
-    snapshot: service.snapshot,
+    snapshot: (id: string) => withCallNotes(service, id),
 
     /** Normalize a captured view with sequenced display hints. */
     displayView: service.streaming.view,
@@ -297,6 +298,7 @@ function turnsApi(service: SessionsService) {
      */
     submitTurn: service.submitTurn,
 
+    ...voiceCalls(service),
     ...voicePrompts(service),
 
     /** Open the worker and accept an explicit chat message. */

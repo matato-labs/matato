@@ -54,7 +54,9 @@ export async function request<T>(
   path: string,
   method = 'GET',
   body?: object,
-  options: Pick<RequestInit, 'signal' | 'redirect'> & { headers?: Record<string, string> } = {},
+  options: Pick<RequestInit, 'signal' | 'redirect' | 'keepalive'> & {
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -65,6 +67,7 @@ export async function request<T>(
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(options.keepalive && { keepalive: true }),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.redirect ? { redirect: options.redirect } : {}),
   });

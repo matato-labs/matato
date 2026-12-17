@@ -1,3 +1,5 @@
+import type { VoiceCallStore } from './voiceCalls.ts';
+
 import type { SessionNotification } from './notificationTypes.ts';
 
 import type { Turn, TurnInput, TurnPatch, TurnStatus } from './turnTypes.ts';
@@ -351,7 +353,7 @@ export type PeerContext = {
 };
 
 /** Synchronous repository operations must commit atomically before returning. */
-export interface SessionsRepository {
+export interface SessionsRepository extends VoiceCallStore {
   /**
    * Find persisted session metadata.
    * @param id - The session ID.

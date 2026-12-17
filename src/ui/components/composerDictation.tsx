@@ -1,12 +1,21 @@
-import { useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { LoaderCircle, Mic, Square, X } from 'lucide-react';
-import { AudioLines, MicOff, PhoneOff, Settings, VolumeX } from 'lucide-react';
+import {
+  AudioLines,
+  LoaderCircle,
+  Square,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Settings,
+  VolumeX,
+  X,
+} from 'lucide-react';
 
+import { Action, ActionLink } from './actions.tsx';
+import { BotAvatar } from './botAvatar.tsx';
 import type { useLiveVoice } from '../hooks/useLiveVoice.ts';
 import { useDictation } from '../hooks/useDictation.ts';
-import { Action, ActionLink } from './actions.tsx';
-import { activeStatus } from './transcript.tsx';
 
 export type LiveVoice = ReturnType<typeof useLiveVoice>;
 
@@ -31,7 +40,6 @@ export function DictationAction(props: {
   voice?: LiveVoice;
 }) {
   const dictation = useDictation(props.appendTranscript, props.visible ?? true);
-  const offer = props.visible !== false && props.voice?.controls.offer;
   const { phase } = dictation;
   const { label, icon, message } = states[phase];
   return (
@@ -59,86 +67,177 @@ export function DictationAction(props: {
           onClick={dictation.cancel}
         />
       )}
-      {offer && <Action label="Open live voice" icon={AudioLines} iconOnly onClick={offer} />}
+      {props.visible !== false && props.voice && (
+        <Action
+          label="Start voice call"
+          icon={AudioLines}
+          iconOnly
+          disabled={!props.voice.live}
+          onClick={props.voice.controls.resume}
+        />
+      )}
     </>
   );
 }
 
-function botStatus({ view }: LiveVoice) {
-  if (view?.dialog)
-    return 'Bot needs a response. Use the controls above. Speech does not answer this request.';
-  if (view?.tool_running) return 'A bot tool is running. Voice controls do not stop it.';
-  if (view && activeStatus(view.status)) return 'Bot turn active. Voice controls do not stop it.';
-  if (view?.status === 'interrupted')
-    return 'The previous bot turn was interrupted. Actions may already have run.';
+interface CallProps {
+  voice: LiveVoice;
+  name?: string;
+  avatarRef?: string | null;
+  children?: ReactNode;
+  onEnd: () => void;
 }
 
-function VoiceDetails(props: LiveVoice) {
-  const { phase, notice, live, status } = props;
-  if (phase === 'consent')
-    return (
-      <p id="voice-details" className="mb-2 text-muted">
-        OpenAI transcribes your speech as you talk and reads bot replies aloud. Replies can start
-        before the bot finishes writing. Pause to send your message to the chat. Matato Pi does not
-        save recordings.
-      </p>
-    );
+function CallDuration() {
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      setSeconds(Math.floor((performance.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const minutes = Math.floor(seconds / 60);
+  const pad = (value: number) => String(value).padStart(2, '0');
+
   return (
-    <div id="voice-details" role="status">
-      <p className="mb-1 text-muted">{status}</p>
-      {props.transcript && (
-        <div className="mb-2 flex max-h-15 flex-col justify-end overflow-hidden">
-          <p className="shrink-0">{props.transcript}</p>
+    <span role="timer" aria-label="Call duration" className="text-muted tabular-nums">
+      {pad(minutes)}:{pad(seconds % 60)}
+    </span>
+  );
+}
+
+function CallHints({ phase, view, notice }: Pick<LiveVoice, 'phase' | 'view' | 'notice'>) {
+  return (
+    <>
+      {notice && <p className={phase === 'error' ? 'text-error' : 'text-muted'}>{notice}</p>}
+      {view?.dialog && <p className="text-muted">Speech does not answer this request.</p>}
+      {phase === 'speaking' && <p className="text-muted">Speak to interrupt the audio.</p>}
+      {view?.tool_running && <p className="text-muted">Muting does not stop the running tool.</p>}
+    </>
+  );
+}
+
+function CallStatus({ phase, notice, live, status, view, transcript }: LiveVoice) {
+  const active = phase === 'recording' || phase === 'speaking';
+  const restored = phase === 'disconnected' && live;
+
+  return (
+    <div className="mt-3 min-h-20 space-y-2">
+      <div role="status" className="space-y-2">
+        <p className="flex items-center justify-center gap-2 text-base font-semibold">
+          {active && (
+            <AudioLines aria-hidden size={20} className="text-primary motion-safe:animate-pulse" />
+          )}
+          {restored ? 'Connection restored. Resume voice to continue.' : status}
+        </p>
+        <CallHints phase={phase} notice={notice} view={view} />
+      </div>
+      {transcript && (
+        <div
+          aria-live="polite"
+          className="flex max-h-24 flex-col justify-end overflow-hidden text-base"
+        >
+          <p className="shrink-0">{transcript}</p>
         </div>
       )}
-      <div className="sr-only">
-        {phase === 'disconnected' && live && <p>Connection restored. Resume voice to continue.</p>}
-        <p>{botStatus(props)}</p>
-      </div>
-      {notice && (
-        <p className={phase === 'error' ? 'mb-2 text-error' : 'mb-2 text-muted'}>{notice}</p>
+      {phase === 'error' && (
+        <ActionLink label="Voice settings" icon={Settings} to="/settings/voice" />
       )}
     </div>
   );
 }
 
-function microphone({ phase, controls, live }: LiveVoice) {
-  if (!['consent', 'muted', 'disconnected', 'error'].includes(phase))
-    return { label: 'Mute voice', icon: MicOff, onClick: controls.mute };
-  const label = phase === 'consent' ? 'Start voice' : 'Resume voice';
-  const appearance = 'primary' as const;
-  return { label, icon: Mic, appearance, disabled: !live, onClick: controls.resume };
+const control = 'rounded-full! min-h-12 max-[900px]:size-14! max-[900px]:[&_svg]:size-6';
+const quietControl = `${control} bg-base-content/8! text-base-content! enabled:hover:bg-base-content/15!`;
+
+function micAction({ phase, controls, live }: LiveVoice) {
+  if (['muted', 'disconnected', 'error'].includes(phase))
+    return { label: 'Resume voice', icon: Mic, disabled: !live, onClick: controls.resume };
+  return { label: 'Mute voice', icon: MicOff, onClick: controls.mute };
 }
 
-export function VoicePanel(props: LiveVoice & { onEnd: () => void }) {
-  const { phase, controls, onEnd } = props;
-  const consent = phase === 'consent';
-  const label = consent ? 'Cancel voice' : 'End voice';
+function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
   const mic = useRef<HTMLButtonElement>(null);
+  const { phase, controls } = voice;
+  const action = micAction(voice);
+  const mute = action.onClick === controls.mute;
 
-  function stop() {
+  function stopReply() {
     mic.current?.focus();
     controls.stopReply();
   }
 
+  return (
+    <div className="flex shrink-0 items-center justify-center gap-3 px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] max-[900px]:gap-6">
+      <Action
+        ref={mic}
+        {...action}
+        appearance={mute ? 'quiet' : 'primary'}
+        className={mute ? quietControl : control}
+      />
+      <Action
+        label="Stop reply audio"
+        icon={VolumeX}
+        className={quietControl}
+        disabled={!['processing', 'speaking'].includes(phase)}
+        onClick={stopReply}
+      />
+      <Action
+        label="End voice"
+        icon={PhoneOff}
+        className={`${control} bg-error! text-base-300! hover:bg-error/90!`}
+        onClick={onEnd}
+      />
+    </div>
+  );
+}
+
+/** Keep the written draft mounted but out of the call's focus and reading order. */
+export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const bot = name || 'Pi';
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
   function end() {
-    controls.end();
+    dialog.current?.close();
+    voice.controls.end();
     onEnd();
   }
 
   return (
-    <section aria-label="Live voice" className="mb-2 text-sm wrap-anywhere">
-      <VoiceDetails {...props} />
-      <div className="flex w-full flex-wrap items-center justify-end gap-1 rounded-lg bg-base-200 p-1">
-        <Action {...microphone(props)} ref={mic} autoFocus aria-describedby="voice-details" />
-        {(phase === 'processing' || phase === 'speaking') && (
-          <Action label="Stop reply audio" icon={VolumeX} onClick={stop} />
-        )}
-        {phase === 'error' && (
-          <ActionLink label="Voice settings" icon={Settings} to="/settings/voice" />
-        )}
-        <Action label={label} icon={consent ? X : PhoneOff} onClick={end} />
+    <dialog
+      ref={dialog}
+      aria-label="Live voice"
+      aria-describedby="voice-name"
+      className="fixed inset-0 m-auto h-[min(34rem,calc(100dvh-3rem))] max-h-none w-full max-w-[30rem] flex-col overflow-hidden rounded-3xl bg-base-300 text-base-content wrap-anywhere shadow-xl backdrop:bg-black/40 open:flex max-[900px]:h-[var(--workspace-height,100dvh)] max-[900px]:max-w-none max-[900px]:rounded-none"
+      onCancel={(event) => {
+        event.preventDefault();
+        end();
+      }}
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div className="my-auto shrink-0 px-6 pt-6 pb-3 text-center">
+          <BotAvatar
+            agent={{ name: bot, avatar_ref: avatarRef ?? null }}
+            className={voice.view?.dialog ? 'size-16' : 'size-[clamp(6rem,20dvh,10rem)]'}
+          />
+          <h1 id="voice-name" className="mt-2 text-balance">
+            {bot}
+          </h1>
+          {voice.callId && <CallDuration key={voice.callId} />}
+          <CallStatus {...voice} />
+        </div>
+        {children}
       </div>
-    </section>
+      <CallControls voice={voice} onEnd={end} />
+    </dialog>
   );
 }

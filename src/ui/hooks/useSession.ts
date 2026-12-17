@@ -7,7 +7,7 @@ import { subscribeSession, type ConnectionState } from './sessionSubscription.ts
 export { sequenceAction } from '../../shared/sessionProtocol.ts';
 
 /** Keep a bounded conversation history synchronized through one reconnecting WebSocket. */
-export function useSession(id: string) {
+export function useSession(id?: string) {
   const reportError = useChatError();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useReportedError();
@@ -20,6 +20,11 @@ export function useSession(id: string) {
   const refresh = useCallback(() => reload.current(), []);
 
   useEffect(() => {
+    if (!id) {
+      setSnapshot(null);
+      setConnection('connecting');
+      return;
+    }
     let loaded = false;
     return subscribeSession(
       id,

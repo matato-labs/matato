@@ -10,7 +10,7 @@ import { Action } from '../components/actions.tsx';
 
 import { AgentDialog, Composer } from '../components/composer.tsx';
 
-import { Feedback, Loading } from '../components/common.tsx';
+import { Feedback, Loading, useAction } from '../components/common.tsx';
 
 import { activeStatus, Transcript, type TranscriptHistory } from '../components/transcript.tsx';
 
@@ -77,15 +77,42 @@ const ConversationTranscript = memo(function ConversationTranscript({
   );
 });
 
+function VoiceRequest({ voice }: { voice: ReturnType<typeof useConversation>['voice'] }) {
+  const action = useAction();
+  const id = voice.callId;
+  const dialog = voice.view?.dialog;
+
+  if (!id || !dialog) return null;
+
+  return (
+    <fieldset disabled={!voice.live} className="min-w-0 shrink-0">
+      <Feedback error={action.error} />
+      <AgentDialog
+        inCall
+        dialog={dialog}
+        pending={action.pending}
+        respond={(response) =>
+          void action.run(async () => {
+            await api.respond(id, response);
+            await voice.session.refresh();
+          })
+        }
+      />
+    </fieldset>
+  );
+}
+
 function ConversationComposer({
   state,
   name,
+  avatarRef,
   bots,
   visible,
 }: {
   visible: boolean;
   state: ReturnType<typeof useConversation>;
   name?: string;
+  avatarRef?: string | null;
   bots?: Array<Agent>;
 }) {
   const { view, draft, action } = state;
@@ -102,6 +129,12 @@ function ConversationComposer({
       setDraft={draft.setDraft}
       appendTranscript={draft.appendTranscript}
       voice={state.voice}
+      avatarRef={avatarRef}
+      voiceRequest={
+        state.voice.view?.dialog && (
+          <VoiceRequest key={state.voice.view.dialog.id} voice={state.voice} />
+        )
+      }
       visible={visible}
       pending={action.pending}
       send={state.send}
@@ -181,7 +214,7 @@ function ConversationContent({
 }: ConversationProps) {
   const state = useConversation(id, onMetadata, readOnly, visible);
   const { session, view, action } = state;
-  useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, visible && !!view, onRead);
+  useReadAnswers(id, session.snapshot?.metadata?.unread_turn_ids, state.playback && !!view, onRead);
 
   if (!view) return <ConversationLoading session={session} />;
 
@@ -225,7 +258,13 @@ function ConversationContent({
       {readOnly ? (
         <ArchivedConversationControls state={state} />
       ) : (
-        <ConversationComposer state={state} name={name} bots={bots} visible={visible} />
+        <ConversationComposer
+          state={state}
+          name={name}
+          avatarRef={avatarRef}
+          bots={bots}
+          visible={visible}
+        />
       )}
     </>
   );

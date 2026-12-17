@@ -2,14 +2,18 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
+import { api } from '../../../src/ui/api.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
-import { openConversation, pendingResponse } from '../../support/ui/conversation.tsx';
+import { openConversation, setupVoice, voiceSockets } from '../../support/ui/liveCall.tsx';
+import { pendingResponse } from '../../support/ui/conversation.tsx';
 import { desktop } from '../../support/ui/desktop.ts';
 import { snapshot, view } from '../../support/ui/fixtures.ts';
-import { controlSession, seedSession } from '../../support/ui/socket.ts';
+import { seedSession } from '../../support/ui/socket.ts';
 import { liveAudio, microphone, shortAudio } from '../../support/ui/voice.ts';
+
+beforeEach(setupVoice);
 
 it('transcribes raw audio into the latest editable draft without sending a turn', async () => {
   const mic = microphone();
@@ -147,8 +151,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => act(async () => fireEvent.click(button(name)));
 
 async function startVoice() {
-  await click('Open live voice');
-  await click('Start voice');
+  await click('Start voice call');
 }
 
 it('shows live speech on desktop and joins a brief pause into one message', async () => {
@@ -160,9 +163,11 @@ it('shows live speech on desktop and joins a brief pause into one message', asyn
     .mockResolvedValueOnce(Response.json({ text: 'Show me' }))
     .mockResolvedValueOnce(Response.json({ text: 'the map.' }));
 
-  await click('Open live voice');
   expect(mic.getUserMedia).not.toHaveBeenCalled();
-  await click('Start voice');
+  await startVoice();
+  expect(mic.getUserMedia).toHaveBeenCalledOnce();
+  expect(screen.getByRole('dialog', { name: 'Live voice' })).toBeTruthy();
+  expect(screen.getByText('Listening')).toBeTruthy();
   mic.frames(0.06);
   mic.feed(0, 1500);
   expect(await screen.findByText('Show me')).toBeTruthy();
@@ -172,6 +177,8 @@ it('shows live speech on desktop and joins a brief pause into one message', asyn
   mic.frames(0.06, 0);
   await screen.findByText('Sending message…');
   expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'POST', 'PUT']);
+  expect(api.startCall).toHaveBeenCalledWith('trip');
+  expect(request.mock.calls[2][0]).toMatch(/^\/api\/ui\/sessions\/voice\/voice\//);
   expect(request.mock.calls[2][1]?.body).toBe('{"message":"Show me the map."}');
 });
 
@@ -281,7 +288,7 @@ it('keeps breaths inside a phrase and ignores brief noise while waiting for the 
 
 it('synthesizes a quick reply as one clip instead of splitting off its greeting', async () => {
   const mic = liveAudio();
-  const socket = openConversation();
+  const sockets = openConversation();
   const { request, resolve } = pendingResponse();
   request
     .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
@@ -293,7 +300,7 @@ it('synthesizes a quick reply as one clip instead of splitting off its greeting'
   const blocks = { 0: { type: 'text' as const, content: 'Of course. Take' } };
   const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
   vi.useFakeTimers();
-  act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
+  act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
   await act(async () => vi.advanceTimersByTimeAsync(200));
   expect(request).toHaveBeenCalledTimes(3);
   const reply = 'Of course. Take the train to Berlin.';
@@ -368,7 +375,7 @@ it('prepares only one segment ahead and cancels both streams on stop', async () 
 
 it('streams complete sentences of the matching turn and speaks only the remaining final text', async () => {
   const mic = liveAudio();
-  const socket = openConversation();
+  const sockets = openConversation();
   const { request, resolve } = pendingResponse();
   request
     .mockResolvedValueOnce(Response.json({ text: 'Where?' }))
@@ -385,7 +392,7 @@ it('streams complete sentences of the matching turn and speaks only the remainin
       1: { type: 'text' as const, content },
     };
     const change = { fields: { status: 'working' as const }, partial: { turn_id, blocks } };
-    act(() => socket.emit({ type: 'change', sequence: ++sequence, change }));
+    act(() => sockets[1].emit({ type: 'change', sequence: ++sequence, change }));
   }
   partial('other', 'Not this turn. More');
   partial('1', '[Link. More');
@@ -444,7 +451,7 @@ it('hears a short correction while Pi is thinking without canceling the bot turn
 
 it('withdraws revised provisional speech and waits for the final correction', async () => {
   const mic = liveAudio();
-  const socket = openConversation();
+  const sockets = openConversation();
   const { request, resolve } = pendingResponse();
   request
     .mockResolvedValueOnce(Response.json({ text: 'When?' }))
@@ -457,7 +464,7 @@ it('withdraws revised provisional speech and waits for the final correction', as
   function partial(sequence: number, content: string) {
     const blocks = { 0: { type: 'text' as const, content } };
     const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
-    act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence, view: working }) }));
+    act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence, view: working }) }));
   }
   partial(2, 'Tomorrow. At noon. Take');
   await screen.findByText('Speaking');
@@ -475,7 +482,7 @@ it.each([100, 500])(
   'withdraws a tool preamble that loses its turn ID after %i ms',
   async (delay) => {
     const mic = liveAudio();
-    const socket = openConversation();
+    const sockets = openConversation();
     const { request } = pendingResponse();
     request
       .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
@@ -487,10 +494,10 @@ it.each([100, 500])(
     vi.useFakeTimers();
     const blocks = { 0: { type: 'text' as const, content: 'I can help. First' } };
     const working = view({ status: 'working', partial: { turn_id: '1', blocks } });
-    act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
+    act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
     await act(async () => vi.advanceTimersByTimeAsync(delay));
     const change = { partial: { blocks: {} } };
-    act(() => socket.emit({ type: 'change', sequence: 3, change }));
+    act(() => sockets[1].emit({ type: 'change', sequence: 3, change }));
     await act(async () => vi.advanceTimersByTimeAsync(500));
 
     if (delay === 100) expect(request).toHaveBeenCalledTimes(3);
@@ -501,7 +508,7 @@ it.each([100, 500])(
 
 it('stops provisional speech for an approval without losing the final reply', async () => {
   const mic = liveAudio();
-  const socket = openConversation();
+  const sockets = openConversation();
   const { request, resolve } = pendingResponse();
   request
     .mockResolvedValueOnce(Response.json({ text: 'Book it.' }))
@@ -515,17 +522,17 @@ it('stops provisional speech for an approval without losing the final reply', as
   const blocks = { 0: { type: 'text' as const, content: 'I can help. First' } };
   const partial = { turn_id: '1', blocks };
   const working = view({ status: 'working', partial });
-  act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
+  act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 2, view: working }) }));
   await screen.findByText('Speaking');
   const dialog = { id: 'booking', method: 'confirm' as const, title: 'Confirm booking?' };
   act(() =>
-    socket.emit({ type: 'snapshot', ...snapshot({ sequence: 3, view: view({ dialog }) }) }),
+    sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 3, view: view({ dialog }) }) }),
   );
   expect(mic.stop).toHaveBeenCalledOnce();
   expect(request.mock.calls[3][1]?.signal?.aborted).toBe(true);
   expect(wait?.aborted).toBe(false);
 
-  act(() => socket.emit({ type: 'snapshot', ...snapshot({ sequence: 4, view: view() }) }));
+  act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 4, view: view() }) }));
   const reply = 'Booking confirmed.';
   await act(async () => resolve(Response.json({ turn_id: '1', status: 'completed', reply })));
   await screen.findByText('Speaking');
@@ -534,7 +541,7 @@ it('stops provisional speech for an approval without losing the final reply', as
 
 it('interrupts streaming audio without stopping the bot or answering an approval', async () => {
   const mic = liveAudio();
-  const socket = openConversation();
+  const sockets = openConversation();
   const { request } = pendingResponse();
   const headers = { 'content-type': 'application/octet-stream' };
   const audio = new Response(new Uint8Array(48_000).fill(20), { headers });
@@ -572,7 +579,7 @@ it('interrupts streaming audio without stopping the bot or answering an approval
   const dialog = { id: 'booking', method: 'confirm' as const, title: 'Confirm booking?' };
   for (const [sequence, current] of [view({ queued_turns }), view({ dialog })].entries()) {
     const update = snapshot({ sequence: sequence + 2, view: current });
-    act(() => socket.emit({ type: 'snapshot', ...update }));
+    act(() => sockets[1].emit({ type: 'snapshot', ...update }));
     if (sequence === 0) expect(screen.getByText(/Voice message queued/)).toBeTruthy();
     mic.frames(0.06, 0);
   }
@@ -583,12 +590,14 @@ it('interrupts streaming audio without stopping the bot or answering an approval
   expect(mic.stopTrack).toHaveBeenCalledOnce();
   expect(button('Confirm')).toBeTruthy();
   await click('End voice');
+  expect(api.endCall).toHaveBeenCalledWith('voice');
+  expect(api.startCall).toHaveBeenCalledOnce();
   expect(document.activeElement).toBe(screen.getByRole('textbox'));
 });
 
 it('reads the lost receipt once on reconnect and ignores the stale acknowledgement', async () => {
   const mic = liveAudio();
-  const sockets = controlSession();
+  const sockets = voiceSockets();
   const ui = render(<Conversation id="trip" onMetadata={() => {}} />, { wrapper: MemoryRouter });
   act(() => sockets[0].emit({ type: 'snapshot', ...snapshot() }));
   const { request, resolve } = pendingResponse();
@@ -598,11 +607,11 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
   const [path, put] = request.mock.calls.at(-1)!;
   vi.useFakeTimers();
-  act(() => sockets[0].close());
+  act(() => sockets[1].close());
   expect(put?.signal?.aborted).toBe(true);
   expect(mic.stopTrack).toHaveBeenCalledOnce();
   await act(async () => vi.advanceTimersByTimeAsync(1000));
-  act(() => sockets[1].emit({ type: 'snapshot', ...snapshot({ sequence: 2 }) }));
+  act(() => sockets[2].emit({ type: 'snapshot', ...snapshot({ sequence: 2 }) }));
   const receipt = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
   request.mockResolvedValueOnce(Response.json(receipt));
   await click('Resume voice');
@@ -614,7 +623,7 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);
 });
 
-it.each([200, 404])(
+it.each([200, 404, 500])(
   'checks an unconfirmed send after hiding the tab (lookup %i)',
   async (status) => {
     const mic = liveAudio();
@@ -639,7 +648,7 @@ it.each([200, 404])(
     request.mockResolvedValueOnce(Response.json(body, { status }));
     await startVoice();
     expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
-    if (status === 404) {
+    if (status !== 200) {
       expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
       await click('Resume voice');
     }

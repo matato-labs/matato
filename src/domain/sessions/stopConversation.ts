@@ -52,7 +52,8 @@ function resetTranscript(service: SessionsService, id: string): void {
   const prior = service.required(id);
 
   // Leave the replacement uncreated so a retry has nothing to archive.
-  if (prior.session_file) archiveTranscript(service.repo, prior, service.now(), null);
+  if (prior.session_file || service.repo.hasCalls(id))
+    archiveTranscript(service.repo, prior, service.now(), null);
   service.offlineFeedback.delete(id);
   service.streaming.clearHints(id);
 }

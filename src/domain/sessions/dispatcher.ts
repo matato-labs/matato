@@ -1,5 +1,6 @@
 import { editorHint } from './presentation.ts';
 import { capText } from './state.ts';
+import { receivedCallNotes, writtenHistory } from './voiceCalls.ts';
 import { isVoiceTurn } from './voicePrompt.ts';
 
 import { admittedStatuses, imageModelError } from './turns.ts';
@@ -10,9 +11,26 @@ import type { SessionsService } from './service.ts';
 
 import type { DialogRequest, HostContext, RpcResponse, Turn } from './types.ts';
 
-function turnContext(turn: Turn): HostContext {
+function turnContext(service: SessionsService, runtime: Runtime, turn: Turn): HostContext {
   const origin = turn.source_kind;
-  if (isVoiceTurn(turn)) return { origin, voice: true };
+  if (isVoiceTurn(turn)) {
+    const history = runtime.view.messages.length
+      ? undefined
+      : writtenHistory(service, turn.session_id);
+    return { origin, voice: true, writtenHistory: history };
+  }
+  if (origin === 'web') {
+    const notes = service.repo.summaries(turn.session_id);
+    if (!notes.length) return { origin };
+
+    const lastDelivery = runtime.view.messages.findLastIndex(receivedCallNotes);
+    const voiceSummaries = notes
+      .flatMap(({ position, summary }) =>
+        position !== null && position > lastDelivery && summary ? [summary] : [],
+      )
+      .slice(-3);
+    return { origin, voiceSummaries };
+  }
   if (origin === 'channel' && turn.input.channelContext)
     return { origin, channel: turn.input.channelContext };
   return { origin };
@@ -198,7 +216,7 @@ export class SessionTurnDispatcher {
       const response = await runtime.process.request({
         message: turn.input.message,
         images: turn.input.images?.map((image) => ({ ...image, type: 'image' })),
-        hostContext: turnContext(turn),
+        hostContext: turnContext(this.service, runtime, turn),
         type: 'prompt',
       });
 

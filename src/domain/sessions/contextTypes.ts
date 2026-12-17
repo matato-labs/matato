@@ -9,4 +9,10 @@ export type ChannelContext = {
 };
 
 /** Server-owned context, never inferred from prompt text. */
-export type HostContext = { origin: string; channel?: ChannelContext; voice?: true };
+export type HostContext = {
+  origin: string;
+  channel?: ChannelContext;
+  voice?: true;
+  writtenHistory?: Array<{ role: string; text: string }>;
+  voiceSummaries?: Array<string>;
+};

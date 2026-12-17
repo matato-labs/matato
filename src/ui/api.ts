@@ -36,6 +36,21 @@ const secretPath = (key: string) =>
       : `${base}/secrets/${part(key)}`;
 
 export const api = {
+  startCall: (id: string) =>
+    request<{ id: string; decisions: boolean }>(
+      `${base}/sessions/${part(id)}/calls`,
+      'POST',
+      undefined,
+      {
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
+      },
+    ),
+  endCall: (id: string) =>
+    request<void>(`${base}/sessions/${part(id)}/hang-up`, 'POST', undefined, {
+      keepalive: true,
+      redirect: 'error',
+    }),
   voice(id: string, key: string, active: AbortSignal, data?: 'wait' | { message: string }) {
     const path = `${base}/sessions/${part(id)}/voice/${part(key)}`;
     const wait = data === 'wait';
@@ -176,7 +191,8 @@ export const api = {
   decisionSettings: () => request<DecisionSettings>('/api/decisions/settings'),
   selectDecisionProvider: (provider: string | null) =>
     request<void>('/api/decisions/settings', 'PUT', { provider }),
-  decide: (input: DecisionRequest) => request<DecisionResult>('/api/decisions', 'POST', input),
+  decide: (input: DecisionRequest, signal?: AbortSignal) =>
+    request<DecisionResult>('/api/decisions', 'POST', input, { signal, redirect: 'error' }),
 
   /**
    * Read project defaults and secret-storage availability.
