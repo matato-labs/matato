@@ -27,17 +27,24 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
     c.env.outgoing.once('close', () => active--);
   });
 
-  app.post('/api/ui/speech/transcriptions', httpOnly, noStore, admit, async (c) => {
-    const request = c.req.raw;
-    const type = contentType(request);
-    const extension = extensions.get(type);
-    if (!extension) throw new ApiError(415, 'Unsupported recording format.');
-    const bytes = await readBytes(request, maxRecordingBytes);
-    if (!bytes.length) throw new ApiError(422, 'The recording is empty.');
-    if (c.var.isClosing()) throw new ApiError(503, 'Application is closing');
-    const file = new File([bytes], `recording.${extension}`, { type });
-    return c.json({ text: await speech.transcribe(file, request.signal) });
-  });
+  app.post(
+    '/api/ui/speech/:mode{transcriptions|live-transcriptions}',
+    httpOnly,
+    noStore,
+    admit,
+    async (c) => {
+      const request = c.req.raw;
+      const type = contentType(request);
+      const extension = extensions.get(type);
+      if (!extension) throw new ApiError(415, 'Unsupported recording format.');
+      const bytes = await readBytes(request, maxRecordingBytes);
+      if (!bytes.length) throw new ApiError(422, 'The recording is empty.');
+      if (c.var.isClosing()) throw new ApiError(503, 'Application is closing');
+      const file = new File([bytes], `recording.${extension}`, { type });
+      const live = c.req.param('mode') === 'live-transcriptions';
+      return c.json({ text: await speech.transcribe(file, request.signal, live) });
+    },
+  );
 
   const playback = object(
     { text: { type: 'string', pattern: '\\S', maxLength: maxPlaybackBytes } },

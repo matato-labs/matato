@@ -10,9 +10,11 @@ Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The hos
 
 ## How Matato decides when to reply
 
-Matato transcribes audio segments as you speak. Silence and the latest phrase determine when to check the draft: about 0.85 seconds after questions, 1.1 seconds after other sentences, 1.55 seconds for unpunctuated speech and two seconds after common unfinished English phrases or trailing pauses.
+Matato transcribes audio segments as you speak. For each nonempty live transcript, OpenAI GPT-4.1 nano checks grammar and accidental language switches. It favors English when uncertain and tries to preserve intentional language changes. This uses the Voice key and can incur charges even when Decisions is off. If correction fails or takes more than one second, Matato uses the original transcript. Dictation does not use correction.
 
-With [Decisions](decisions.md) enabled, the configured provider checks the accumulated draft. Matato sends complete speech directed at the bot to Pi, keeps unfinished thoughts for the next phrase, and discards unrelated speech. Speaking again during a check cancels that decision. An error or a three-second timeout discards the unchecked draft and asks you to repeat it. To use pauses alone, set **Settings → Decisions** to **Off** before starting a call. Neither method guarantees that the bot will wait.
+With Decisions off, silence and the latest phrase determine when to send the draft: about 0.85 seconds after questions, 1.1 seconds after other sentences, 1.55 seconds for unpunctuated speech and two seconds after common unfinished English phrases or trailing pauses.
+
+With [Decisions](decisions.md) enabled, Matato checks the accumulated draft after at most one second of silence, once all segments are transcribed. If the provider says to wait, Matato checks the full draft once more after another second of silence. A second wait keeps the draft until you speak again. Matato sends complete speech directed at the bot to Pi, keeps unfinished thoughts for the next phrase, and discards unrelated speech. Speaking again during a check cancels that decision. An error or a three-second timeout discards the unchecked draft and asks you to repeat it. To use pauses alone, set **Settings → Decisions** to **Off** before starting a call. Neither method guarantees that the bot will wait.
 
 ## What appears in chat
 

@@ -31,7 +31,7 @@ it('waits for more speech and classifies all segments together at the next pause
   draft.segment(audio);
   draft.segment(audio);
   draft.quiet(100);
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(999);
 
   expect(request).toHaveBeenCalledTimes(3);
   expect(request.mock.calls[2][0]).toBe('/api/decisions');
@@ -55,6 +55,44 @@ it('waits for more speech and classifies all segments together at the next pause
   const message = 'Can you check the deployment from yesterday?';
   expect(request.mock.calls[4][1]?.body).toContain(message);
   expect(send).toHaveBeenCalledExactlyOnceWith(message, 6000);
+});
+
+it('rechecks the whole draft once after a second without more speech', async () => {
+  const { draft, request, send } = recording();
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Check' }))
+    .mockResolvedValueOnce(Response.json({ text: 'the deployment.' }))
+    .mockResolvedValueOnce(Response.json({ choice: 'wait' }))
+    .mockResolvedValueOnce(Response.json({ choice: 'send' }));
+
+  draft.segment(audio);
+  draft.segment(audio);
+  expect(draft.pauseMs).toBe(1000);
+  draft.quiet(100);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(request.mock.calls[0][0]).toBe('/api/ui/speech/live-transcriptions');
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request.mock.calls[3][1]?.body).toContain('Another second');
+  expect(request.mock.calls[3][1]?.body).toContain('Check the deployment.');
+  expect(send).toHaveBeenCalledExactlyOnceWith('Check the deployment.', 100);
+});
+
+it('does not poll or force a send after two waits', async () => {
+  const { draft, request, send, ignored } = recording();
+  request
+    .mockResolvedValueOnce(Response.json({ text: 'Show me the' }))
+    .mockImplementation(async () => Response.json({ choice: 'wait' }));
+  draft.segment(audio);
+  draft.quiet(100);
+  await vi.advanceTimersByTimeAsync(10000);
+
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(draft.waiting).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(ignored).not.toHaveBeenCalled();
 });
 
 it('keeps waiting if the next segment adds no words', async () => {

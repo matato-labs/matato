@@ -169,6 +169,7 @@ it('shows live speech on desktop and joins a brief pause into one message', asyn
   expect(screen.getByRole('dialog', { name: 'Live voice' })).toBeTruthy();
   expect(screen.getByText('Listening')).toBeTruthy();
   mic.frames(0.06);
+  vi.mocked(api.decide).mockResolvedValueOnce({ choice: 'wait' });
   mic.feed(0, 1500);
   expect(await screen.findByText('Show me')).toBeTruthy();
   mic.feed(0.06, 40);
@@ -188,7 +189,8 @@ it.each([
   ['Find Berlin', 1450, 1650],
   ['I was thinking about.', 1850, 2050],
   ['Wait…', 1850, 2050],
-] as const)('adapts the end of a turn to “%s”', async (text, before, after) => {
+] as const)('adapts the end of a turn to “%s” without Decisions', async (text, before, after) => {
+  vi.mocked(api.startCall).mockResolvedValueOnce({ id: 'voice', decisions: false });
   const mic = liveAudio();
   openConversation();
   const { request } = pendingResponse();

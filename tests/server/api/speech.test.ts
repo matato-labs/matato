@@ -41,6 +41,59 @@ async function startSpeech() {
   return { post, playback, speech, fetchSecret, provider, diagnostics };
 }
 
+test('corrects live transcripts with the Voice key and preserves the original on failure', async () => {
+  const bed = await startSpeech();
+  const raw = 'Can you проверить the build?';
+  const transcript = 'Can you check the build?';
+  const live = () =>
+    bed.post('live-transcriptions', {
+      body: new Blob(['speech'], { type: 'audio/wav' }),
+    });
+  const message = { content: JSON.stringify({ transcript }) };
+  bed.provider
+    .mockResolvedValueOnce(Response.json({ text: raw }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message }] }))
+    .mockResolvedValueOnce(Response.json({ text: raw }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message }] }))
+    .mockResolvedValueOnce(Response.json({ text: raw }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ text: '' }));
+
+  expect(await (await live()).json()).toEqual({ text: transcript });
+  const correction = new Request(...bed.provider.mock.calls[1]);
+  expect(correction.url).toBe('https://api.openai.com/v1/chat/completions');
+  expect(correction.headers.get('authorization')).toBe('Bearer saved-token');
+  expect(await correction.json()).toMatchObject({
+    model: 'gpt-4.1-nano',
+    store: false,
+    messages: [
+      { role: 'system', content: expect.stringContaining('English') },
+      { role: 'user', content: JSON.stringify({ transcript: raw }) },
+    ],
+  });
+  expect(await (await live()).json()).toEqual({ text: raw });
+  expect(await (await live()).json()).toEqual({ text: raw });
+  expect(await (await live()).json()).toEqual({ text: '' });
+  expect(bed.provider).toHaveBeenCalledTimes(7);
+});
+
+test('returns the original live transcript when correction times out', async () => {
+  const bed = await startSpeech();
+  const text = 'Check the deployment.';
+  bed.provider.mockResolvedValueOnce(Response.json({ text })).mockImplementationOnce(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      }),
+  );
+
+  const response = await bed.post('live-transcriptions', {
+    body: new Blob(['speech'], { type: 'audio/wav' }),
+  });
+  expect(await response.json()).toEqual({ text });
+  expect(bed.provider.mock.calls[1][1]?.signal?.aborted).toBe(true);
+});
+
 test('transcribes recorder bytes and returns only WAV audio for the selected text through Portkey', async () => {
   const bed = await startSpeech();
   const wav = Buffer.from(
