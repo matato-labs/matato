@@ -17,6 +17,7 @@ export class SpeechError extends Error {
 type SpeechOptions = {
   fetchSecret(key: string): string;
   gateway: SpeechGateway;
+  correctTranscript(text: string, signal: AbortSignal): Promise<string>;
 };
 
 function credential(fetchSecret: SpeechOptions['fetchSecret']) {
@@ -67,8 +68,12 @@ export function createSpeechService(options: SpeechOptions) {
   }
 
   return {
-    transcribe(file: File, signal: AbortSignal) {
-      return run(signal, (key, active) => options.gateway.transcribe(key, file, active));
+    transcribe(file: File, signal: AbortSignal, live = false) {
+      return run(signal, async (key, active) => {
+        const text = await options.gateway.transcribe(key, file, active);
+        if (!live || !text.trim()) return text;
+        return options.correctTranscript(text, active);
+      });
     },
     speak(text: string, signal: AbortSignal, live = false) {
       return run(signal, (key, active) => options.gateway.speak(key, text, active, live));
