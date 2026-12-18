@@ -1,14 +1,44 @@
-@liveTranscription
-Feature: Correct live transcriptions before delivery
+@oneTimeSpeech
+Feature: Dictate a draft and listen to a reply without a call
+  Background:
+    Given a speech gateway with a local Realtime speaker
 
-  Scenario: Only a complete correction replaces the original speech
-    Given isolated Terra correction is available for live speech
-    When the speech provider transcribes "Can you проверить the build?"
-    Then the live transcript is "Can you check the build?"
-    When the speech provider transcribes "incomplete"
-    Then the live transcript is "incomplete"
-    When the speech provider transcribes "stall"
-    Then the live transcript is "stall"
-    When the speech provider transcribes ""
-    Then the live transcript is ""
-    And the speech provider received exactly 4 requests
+  Scenario: Dictate preserves the original recording for file transcription
+    When I dictate a single WebM recording
+    Then the file transcription model receives the recording and returns editable text
+    And the speaker does not connect
+
+  Scenario: Listen reads just the requested text as one WAV file
+    When I listen to a reply after replacing the saved token
+    Then the speaker reads only that reply with the new token and no conversation history
+    And the browser receives only the completed mono WAV file
+
+  Scenario Outline: An unusable response never produces a partial clip
+    Given the speaker will send <failure>
+    When I listen to a reply after replacing the saved token
+    Then playback fails safely and closes the socket
+
+    Examples:
+      | failure                  |
+      | invalid audio            |
+      | a partial sample         |
+      | too much audio           |
+      | no audio                 |
+      | an incomplete response   |
+      | a missing audio boundary |
+      | a provider error         |
+      | a disconnect             |
+
+  Scenario: Stopping playback releases a stalled speaker
+    Given the speaker will send no reply
+    When I stop listening before the first audio sample
+    Then the speaker disconnects without retrying
+
+  Scenario Outline: Live calls no longer accept recording or playback uploads
+    When I post to the retired speech route "<path>"
+    Then the retired speech route rejects the request before reading a token
+
+    Examples:
+      | path                |
+      | live-transcriptions |
+      | live-playback       |

@@ -6,7 +6,7 @@ const maxTranscriptBytes = 64 * 1024;
 export async function transcribe(key: string, file: File, signal: AbortSignal) {
   const form = new FormData();
   form.set('file', file);
-  form.set('model', 'whisper-1');
+  form.set('model', 'gpt-transcribe');
   form.set('response_format', 'json');
 
   const response = await requestSpeech('audio/transcriptions', key, signal, form);

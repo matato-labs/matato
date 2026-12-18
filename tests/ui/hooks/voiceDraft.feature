@@ -4,11 +4,10 @@ Feature: Deciding when to send a live voice draft
     Given live voice with Decisions on
     And Decisions will answer "wait, send"
     When the speaker says "Check"
-    And the last segment is still being transcribed
-    Then the pause threshold is 1000 ms
+    And the speaker says "the deployment."
+    Then the pause threshold is 650 ms
+    And Decisions was not contacted
     When the speaker pauses at 100 ms
-    Then Decisions was not contacted
-    When the last transcript arrives as "the deployment."
     And silence continues for 999 ms
     Then Decisions has checked "Check the deployment." 1 time
     And the draft is waiting without sending or discarding speech
@@ -55,7 +54,7 @@ Feature: Deciding when to send a live voice draft
     Then the last check includes "Can you check the deployment from yesterday?"
     And the only message is "Can you check the deployment from yesterday?" from 6000 ms
 
-  Scenario: An empty segment cannot complete an unfinished thought
+  Scenario: An empty transcript cannot complete an unfinished thought
     Given live voice with Decisions on
     And Decisions will answer "wait"
     When the speaker says "Can you check the"
@@ -141,8 +140,10 @@ Feature: Deciding when to send a live voice draft
     And the only message is "<phrase>" from 100 ms
 
     Examples:
-      | phrase     | pause |
-      | Where?     | 850   |
-      | Read it.   | 1100  |
-      | Find Paris | 1550  |
-      | Show me    | 2000  |
+      | phrase                | pause |
+      | Where?                | 650   |
+      | Read it.              | 650   |
+      | Find Paris            | 650   |
+      | Show me               | 1800  |
+      | Wait…                 | 1800  |
+      | I was thinking about. | 1800  |

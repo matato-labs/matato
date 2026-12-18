@@ -1,61 +1,186 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { once } from 'node:events';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
+import WebSocket, { WebSocketServer } from 'ws';
 
+import { speak } from '../../../src/providers/openai/textToSpeech.ts';
 import { startSpeech } from '../../support/speech.ts';
 
 interface SpeechWorld {
   speech: Awaited<ReturnType<typeof startSpeech>>;
   cleanup: AsyncDisposableStack;
   response: Response;
+  failure?: string;
+  url: string;
+  headers: WebSocket.ClientOptions;
+  request: string;
+  connected: Promise<void>;
+  closed: Promise<void>;
 }
 
-After<SpeechWorld>('@liveTranscription', async function () {
-  await this.cleanup?.disposeAsync();
-});
+const text = '😀'.repeat(500);
 
-Given<SpeechWorld>('isolated Terra correction is available for live speech', async function () {
+function reply(socket: WebSocket, failure?: string) {
+  const send = (type: string, fields = {}) => socket.send(JSON.stringify({ type, ...fields }));
+  if (failure === 'no reply') return;
+  if (failure === 'a disconnect') return socket.close();
+  if (failure === 'a provider error') return send('error', { error: { message: 'private' } });
+  sendSamples(socket, failure);
+  if (failure !== 'a missing audio boundary') send('response.output_audio.done');
+  const status = failure === 'an incomplete response' ? 'incomplete' : 'completed';
+  send('response.done', { response: { status } });
+}
+
+function sendSamples(socket: WebSocket, failure?: string) {
+  const audio = (delta: string) =>
+    socket.send(JSON.stringify({ type: 'response.output_audio.delta', delta }));
+  if (failure === 'invalid audio') audio('%%%');
+  if (failure === 'too much audio') {
+    const chunk = Buffer.alloc(512_000).toString('base64');
+    for (let i = 0; i < 12; i++) audio(chunk);
+  }
+  if (failure !== 'no audio') {
+    audio('AQI=');
+    audio(failure === 'a partial sample' ? 'Aw==' : 'AwQ=');
+  }
+}
+
+Given<SpeechWorld>('a speech gateway with a local Realtime speaker', async function () {
   this.cleanup = new AsyncDisposableStack();
-  const path = process.env.PATH;
-  const dir = await mkdtemp(join(tmpdir(), 'matato-correction-'));
-  this.cleanup.defer(async () => {
-    if (path === undefined) delete process.env.PATH;
-    else process.env.PATH = path;
-    await rm(dir, { recursive: true, force: true });
-  });
-  const script = `#!/usr/bin/env node
-    const args = process.argv.slice(2);
-    const option = (name) => args[args.indexOf(name) + 1];
-    const required = ['--no-tools', '--no-session', '--no-extensions', '--no-mcp', '--no-context-files'];
-    if (!required.every(flag => args.includes(flag))) process.exit(1);
-    if (option('--model') !== 'openai-codex/gpt-6.1-terra' || option('--thinking') !== 'off') process.exit(1);
-    const { transcript } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-    if (args.includes(transcript)) process.exit(1);
-    if (transcript === 'stall') return setInterval(() => {}, 1000);
-    const text = JSON.stringify({ transcript: transcript.replace('проверить', 'check') });
-    const stopReason = transcript === 'incomplete' ? 'length' : 'stop';
-    const message = { role: 'assistant', model: 'gpt-6.1-terra', stopReason, content: [{ type: 'text', text }] };
-    console.log(JSON.stringify({ type: 'message_end', message }));
-  `;
-  await writeFile(join(dir, 'pi'), script, { mode: 0o700 });
-  process.env.PATH = dir + delimiter + path;
   this.speech = await startSpeech((close) => this.cleanup.defer(close));
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  this.cleanup.defer(() => {
+    for (const socket of server.clients) socket.terminate();
+    server.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('No local speaker port');
+  this.connected = new Promise((resolve) => {
+    server.on('connection', (socket) => {
+      this.closed = new Promise((closed) => socket.once('close', () => closed()));
+      socket.on('message', (data) => {
+        this.request = data.toString();
+        resolve();
+        reply(socket, this.failure);
+      });
+    });
+  });
+  this.speech.speak.mockImplementation((key, input, signal) =>
+    speak(key, input, signal, (url, options) => {
+      this.url = url;
+      this.headers = options;
+      return new WebSocket(`ws://127.0.0.1:${address.port}`, options);
+    }),
+  );
 });
 
-When<SpeechWorld>('the speech provider transcribes {string}', async function (text: string) {
-  this.speech.provider.mockResolvedValueOnce(Response.json({ text }));
-  this.response = await this.speech.post('live-transcriptions', {
-    body: new Blob(['speech'], { type: 'audio/wav' }),
+After<SpeechWorld>('@oneTimeSpeech', async function () {
+  await this.cleanup.disposeAsync();
+});
+
+When<SpeechWorld>('I dictate a single WebM recording', async function () {
+  this.speech.provider.mockResolvedValueOnce(Response.json({ text: 'Editable draft' }));
+  this.response = await this.speech.post('transcriptions', {
+    body: new Blob([Uint8Array.of(0, 128, 255)], { type: 'audio/webm;codecs=opus' }),
   });
 });
 
-Then<SpeechWorld>('the live transcript is {string}', async function (text: string) {
-  expect(await this.response.json()).toEqual({ text });
+Then<SpeechWorld>(
+  'the file transcription model receives the recording and returns editable text',
+  async function () {
+    expect(this.response.status).toBe(200);
+    expect(this.response.headers.get('cache-control')).toBe('no-store');
+    expect(await this.response.json()).toEqual({ text: 'Editable draft' });
+    const request = new Request(...this.speech.provider.mock.calls[0]);
+    expect(request.url).toBe('https://api.openai.com/v1/audio/transcriptions');
+    expect(request.redirect).toBe('error');
+    expect(request.headers.get('authorization')).toBe('Bearer saved-token');
+    const form = await request.formData();
+    expect(form.get('model')).toBe('gpt-transcribe');
+    expect(form.get('response_format')).toBe('json');
+    const file = form.get('file') as File;
+    expect(file.name).toBe('recording.webm');
+    expect(file.type).toBe('audio/webm');
+    expect(await file.bytes()).toEqual(Uint8Array.of(0, 128, 255));
+  },
+);
+
+Then<SpeechWorld>('the speaker does not connect', function () {
+  expect(this.speech.speak).not.toHaveBeenCalled();
 });
 
-Then<SpeechWorld>('the speech provider received exactly {int} requests', function (count: number) {
-  expect(this.speech.provider).toHaveBeenCalledTimes(count);
+Given(/^the speaker will send (.+)$/, function (this: SpeechWorld, failure: string) {
+  this.failure = failure;
 });
+
+When<SpeechWorld>('I listen to a reply after replacing the saved token', async function () {
+  this.speech.fetchSecret.mockReturnValue('replacement-token');
+  this.response = await this.speech.playback(text);
+});
+
+Then<SpeechWorld>(
+  'the speaker reads only that reply with the new token and no conversation history',
+  function () {
+    expect(this.url).toBe('wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini');
+    expect(this.headers).toMatchObject({
+      headers: { Authorization: 'Bearer replacement-token' },
+      followRedirects: false,
+    });
+    expect(JSON.parse(this.request)).toEqual({
+      type: 'response.create',
+      response: {
+        conversation: 'none',
+        instructions: expect.stringContaining('verbatim'),
+        output_modalities: ['audio'],
+        audio: { output: { voice: 'marin', format: { type: 'audio/pcm', rate: 24000 } } },
+        input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }] }],
+      },
+    });
+    expect(this.speech.provider).not.toHaveBeenCalled();
+  },
+);
+
+Then<SpeechWorld>('the browser receives only the completed mono WAV file', async function () {
+  expect(this.response.status).toBe(200);
+  expect(this.response.headers.get('content-type')).toBe('audio/wav');
+  expect(this.response.headers.get('cache-control')).toBe('no-store');
+  const data = Buffer.from(await this.response.arrayBuffer());
+  expect(data.toString('hex')).toBe(
+    '524946462800000057415645666d74201000000001000100c05d000080bb000002001000646174610400000001020304',
+  );
+  await this.closed;
+});
+
+Then<SpeechWorld>('playback fails safely and closes the socket', async function () {
+  expect(this.response.status).toBe(502);
+  expect(await this.response.text()).not.toMatch(/private|replacement-token|😀/);
+  expect(this.speech.diagnostics).not.toHaveBeenCalled();
+  await this.closed;
+});
+
+When<SpeechWorld>('I stop listening before the first audio sample', async function () {
+  const client = new AbortController();
+  const response = this.speech.playback(text, client.signal);
+  await this.connected;
+  client.abort();
+  await expect(response).rejects.toThrow();
+});
+
+Then<SpeechWorld>('the speaker disconnects without retrying', async function () {
+  await this.closed;
+  expect(this.speech.speak).toHaveBeenCalledTimes(1);
+});
+
+When<SpeechWorld>('I post to the retired speech route {string}', async function (path: string) {
+  this.response = await this.speech.post(path, { body: 'audio' });
+});
+
+Then<SpeechWorld>(
+  'the retired speech route rejects the request before reading a token',
+  function () {
+    expect(this.response.status).toBe(404);
+    expect(this.speech.fetchSecret).not.toHaveBeenCalled();
+  },
+);

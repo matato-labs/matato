@@ -1,5 +1,5 @@
 import type { SpeechService } from '../../domain/speech/index.ts';
-import { maxPlaybackBytes, maxRecordingBytes, speechPcmType } from '../../shared/speech.ts';
+import { maxPlaybackBytes, maxRecordingBytes } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
 import { contentType } from '../../shared/httpBody.ts';
 import { readBytes } from '../requestBody.ts';
@@ -16,7 +16,7 @@ const extensions = new Map([
   ['audio/mpeg', 'mp3'],
 ]);
 
-/** Expose only recording transcription and text playback through the protected UI API. */
+/** Keep speech credentials and session configuration on the host. */
 export function registerSpeech(app: HttpApp, speech: SpeechService) {
   let active = 0;
   const admit = guard((c) => {
@@ -28,22 +28,34 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
     c.env.outgoing.once('close', () => active--);
   });
 
+  app.post('/api/ui/speech/transcriptions', httpOnly, noStore, admit, async (c) => {
+    const request = c.req.raw;
+    const type = contentType(request);
+    const extension = extensions.get(type);
+    if (!extension) throw new ApiError(415, 'Unsupported recording format.');
+    const bytes = await readBytes(request, maxRecordingBytes);
+    if (!bytes.length) throw new ApiError(422, 'The recording is empty.');
+    if (c.var.isClosing()) throw new ApiError(503, 'Application is closing');
+    const file = new File([bytes], `recording.${extension}`, { type });
+    return c.json({ text: await speech.transcribe(file, request.signal) });
+  });
+
   app.post(
-    '/api/ui/speech/:mode{transcriptions|live-transcriptions}',
+    '/api/ui/speech/live-webrtc',
     httpOnly,
     noStore,
     admit,
+    validate<{ sdp: string }>(
+      {
+        body: object({ sdp: { type: 'string', pattern: '^v=0\\r?\\n', maxLength: 32768 } }, [
+          'sdp',
+        ]),
+      },
+      { limit: 48 * 1024 },
+    ),
     async (c) => {
-      const request = c.req.raw;
-      const type = contentType(request);
-      const extension = extensions.get(type);
-      if (!extension) throw new ApiError(415, 'Unsupported recording format.');
-      const bytes = await readBytes(request, maxRecordingBytes);
-      if (!bytes.length) throw new ApiError(422, 'The recording is empty.');
-      if (c.var.isClosing()) throw new ApiError(503, 'Application is closing');
-      const file = new File([bytes], `recording.${extension}`, { type });
-      const live = c.req.param('mode') === 'live-transcriptions';
-      return c.json({ text: await speech.transcribe(file, request.signal, live) });
+      const { sdp } = c.req.valid('json');
+      return c.json({ sdp: await speech.negotiate(sdp, c.req.raw.signal) });
     },
   );
 
@@ -52,7 +64,7 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
     ['text'],
   );
   app.post(
-    '/api/ui/speech/:mode{playback|live-playback}',
+    '/api/ui/speech/playback',
     httpOnly,
     noStore,
     admit,
@@ -66,11 +78,8 @@ export function registerSpeech(app: HttpApp, speech: SpeechService) {
       if (Buffer.byteLength(text) > maxPlaybackBytes)
         throw new ApiError(422, 'Playback text is too long.');
 
-      const live = c.req.param('mode') === 'live-playback';
-      const audio = await speech.speak(text, c.req.raw.signal, live);
-      if (live) c.header('X-Accel-Buffering', 'no');
-      const type = live ? speechPcmType : 'audio/wav';
-      return c.newResponse(audio, { headers: { 'Content-Type': type } });
+      const audio = await speech.speak(text, c.req.raw.signal);
+      return c.newResponse(audio, { headers: { 'Content-Type': 'audio/wav' } });
     },
   );
 }

@@ -1,18 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import {
-  AudioLines,
-  LoaderCircle,
-  Square,
-  Mic,
-  MicOff,
-  PhoneOff,
-  Settings,
-  VolumeX,
-  X,
-} from 'lucide-react';
+import { AudioLines, LoaderCircle, Square, Mic, MicOff, PhoneOff, VolumeX, X } from 'lucide-react';
 
-import { Action, ActionLink } from './actions.tsx';
+import { Action } from './actions.tsx';
+import { useChatErrorTarget } from './chatError.tsx';
 import { BotAvatar } from './botAvatar.tsx';
 import type { useLiveVoice } from '../hooks/useLiveVoice.ts';
 import { useDictation } from '../hooks/useDictation.ts';
@@ -109,44 +100,19 @@ function CallDuration() {
   );
 }
 
-function CallHints({ phase, view, notice }: Pick<LiveVoice, 'phase' | 'view' | 'notice'>) {
-  return (
-    <>
-      {notice && <p className={phase === 'error' ? 'text-error' : 'text-muted'}>{notice}</p>}
-      {view?.dialog && <p className="text-muted">Speech does not answer this request.</p>}
-      {phase === 'speaking' && <p className="text-muted">Speak to interrupt the audio.</p>}
-      {view?.tool_running && <p className="text-muted">Muting does not stop the running tool.</p>}
-    </>
-  );
-}
-
-function CallStatus({ phase, notice, live, status, view, transcript }: LiveVoice) {
+function CallStatus({ phase, status }: LiveVoice) {
   const active = phase === 'recording' || phase === 'speaking';
-  const restored = phase === 'disconnected' && live;
 
   return (
-    <div className="mt-3 min-h-20 space-y-2">
-      <div role="status" className="space-y-2">
-        <p className="flex items-center justify-center gap-2 text-base font-semibold">
-          {active && (
-            <AudioLines aria-hidden size={20} className="text-primary motion-safe:animate-pulse" />
-          )}
-          {restored ? 'Connection restored. Resume voice to continue.' : status}
-        </p>
-        <CallHints phase={phase} notice={notice} view={view} />
-      </div>
-      {transcript && (
-        <div
-          aria-live="polite"
-          className="flex max-h-24 flex-col justify-end overflow-hidden text-base"
-        >
-          <p className="shrink-0">{transcript}</p>
-        </div>
+    <p
+      role="status"
+      className="mt-3 flex items-center justify-center gap-2 text-base font-semibold"
+    >
+      {active && (
+        <AudioLines aria-hidden size={20} className="text-primary motion-safe:animate-pulse" />
       )}
-      {phase === 'error' && (
-        <ActionLink label="Voice settings" icon={Settings} to="/settings/voice" />
-      )}
-    </div>
+      {status}
+    </p>
   );
 }
 
@@ -199,12 +165,17 @@ function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
 export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const bot = name || 'Pi';
+  const setAlertTarget = useChatErrorTarget();
 
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
-    return () => node.close();
-  }, []);
+    setAlertTarget?.(node);
+    return () => {
+      setAlertTarget?.(null);
+      node.close();
+    };
+  }, [setAlertTarget]);
 
   function end() {
     dialog.current?.close();

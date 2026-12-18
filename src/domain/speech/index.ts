@@ -2,8 +2,9 @@ type SpeechAudio = Promise<ReadableStream<Uint8Array>>;
 
 export interface SpeechProvider {
   readonly keyName: string;
+  negotiate(key: string, offer: string, signal: AbortSignal): Promise<string>;
   transcribe(key: string, file: File, signal: AbortSignal): Promise<string>;
-  speak(key: string, text: string, signal: AbortSignal, live: boolean): SpeechAudio;
+  speak(key: string, text: string, signal: AbortSignal): SpeechAudio;
 }
 
 export class SpeechError extends Error {
@@ -18,7 +19,6 @@ export class SpeechError extends Error {
 type SpeechOptions = {
   fetchSecret(key: string): string;
   provider: SpeechProvider;
-  correctTranscript(text: string, signal: AbortSignal): Promise<string>;
 };
 
 function credential({ fetchSecret, provider }: SpeechOptions) {
@@ -69,15 +69,14 @@ export function createSpeechService(options: SpeechOptions) {
   }
 
   return {
-    transcribe(file: File, signal: AbortSignal, live = false) {
-      return run(signal, async (key, active) => {
-        const text = await options.provider.transcribe(key, file, active);
-        if (!live || !text.trim()) return text;
-        return options.correctTranscript(text, active);
-      });
+    negotiate(offer: string, signal: AbortSignal) {
+      return run(signal, (key, active) => options.provider.negotiate(key, offer, active));
     },
-    speak(text: string, signal: AbortSignal, live = false) {
-      return run(signal, (key, active) => options.provider.speak(key, text, active, live));
+    transcribe(file: File, signal: AbortSignal) {
+      return run(signal, (key, active) => options.provider.transcribe(key, file, active));
+    },
+    speak(text: string, signal: AbortSignal) {
+      return run(signal, (key, active) => options.provider.speak(key, text, active));
     },
     close() {
       shutdown.abort();

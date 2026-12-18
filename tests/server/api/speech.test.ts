@@ -8,89 +8,6 @@ function startSpeech() {
   return createSpeechFixture(onTestFinished);
 }
 
-test('transcribes recorder bytes and returns only WAV audio for the selected text directly from OpenAI', async () => {
-  const bed = await startSpeech();
-  const wav = Buffer.from(
-    '524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000',
-    'hex',
-  );
-  bed.provider
-    .mockResolvedValueOnce(Response.json({ text: 'Editable draft' }))
-    .mockResolvedValueOnce(
-      new Response(wav, {
-        headers: { 'content-type': 'application/octet-stream', 'x-provider-secret': 'private' },
-      }),
-    );
-  const transcript = await bed.post('transcriptions', {
-    body: new Blob([Uint8Array.of(0, 128, 255)], { type: 'audio/webm;codecs=opus' }),
-  });
-  expect(transcript.status).toBe(200);
-  expect(transcript.headers.get('cache-control')).toBe('no-store');
-  expect(await transcript.json()).toEqual({ text: 'Editable draft' });
-
-  bed.fetchSecret.mockReturnValue('replacement-token');
-  const text = '😀'.repeat(500);
-  const audio = await bed.playback(text);
-  expect(audio.status).toBe(200);
-  expect(audio.headers.get('content-type')).toBe('audio/wav');
-  expect(audio.headers.get('cache-control')).toBe('no-store');
-  expect(audio.headers.has('x-provider-secret')).toBe(false);
-  expect(Buffer.from(await audio.arrayBuffer())).toEqual(wav);
-
-  const requests = bed.provider.mock.calls.map(([url, init]) => new Request(url, init));
-  expect(
-    requests.map((request) => [
-      request.url,
-      request.headers.get('authorization'),
-      request.redirect,
-    ]),
-  ).toEqual([
-    ['https://api.openai.com/v1/audio/transcriptions', 'Bearer saved-token', 'error'],
-    ['https://api.openai.com/v1/audio/speech', 'Bearer replacement-token', 'error'],
-  ]);
-  const form = await requests[0].formData();
-  expect(form.get('model')).toBe('whisper-1');
-  expect(form.get('response_format')).toBe('json');
-  const file = form.get('file') as File;
-  expect(file.name).toBe('recording.webm');
-  expect(file.type).toBe('audio/webm');
-  expect(await file.bytes()).toEqual(Uint8Array.of(0, 128, 255));
-  expect(await requests[1].json()).toEqual({
-    model: 'gpt-4o-mini-tts',
-    voice: 'echo',
-    speed: 1.1,
-    input: text,
-    response_format: 'wav',
-  });
-});
-
-test('live playback forwards PCM before the provider finishes and cancels the rest on disconnect', async () => {
-  const bed = await startSpeech();
-  const cancel = vi.fn();
-  const frame = Uint8Array.of(0x10, 0x20, 0x30, 0x40);
-  const stream = new ReadableStream({ start: (output) => output.enqueue(frame), cancel });
-  const headers = { 'content-type': 'audio/pcm', 'x-provider-secret': 'private' };
-  bed.provider.mockResolvedValueOnce(new Response(stream, { headers }));
-
-  const client = new AbortController();
-  const signal = AbortSignal.any([client.signal, AbortSignal.timeout(3000)]);
-  const body = new Blob(['{"text":"Read now."}'], { type: 'application/json' });
-  const audio = await bed.post('live-playback', { body, signal });
-  expect(audio.headers.get('content-type')).toBe('application/octet-stream');
-  expect(audio.headers.get('cache-control')).toBe('no-store');
-  expect(audio.headers.has('x-provider-secret')).toBe(false);
-  expect(await audio.body!.getReader().read()).toEqual({ value: frame, done: false });
-  const sent = await new Request(...bed.provider.mock.calls[0]).json();
-  expect(sent).toMatchObject({
-    voice: 'echo',
-    speed: 1.1,
-    response_format: 'pcm',
-    input: 'Read now.',
-  });
-  client.abort();
-  await expect.poll(() => cancel.mock.calls.length).toBe(1);
-});
-
 test('rejects disallowed speech input before reading credentials, including oversized chunked recordings', async () => {
   const bed = await startSpeech();
   const max = 10 * 1024 * 1024;
@@ -130,7 +47,9 @@ test('explains credential and provider failures without revealing private detail
   bed.fetchSecret.mockImplementationOnce(() => {
     throw new Error('private credential store details');
   });
-  const missing = await bed.playback('private reply');
+  const transcribe = () =>
+    bed.post('transcriptions', { body: new Blob(['speech'], { type: 'audio/wav' }) });
+  const missing = await transcribe();
   expect(missing.status).toBe(503);
   expect(await missing.json()).toEqual({
     error: expect.stringMatching(/^Set OPENAI_API_KEY.*credential store\.$/),
@@ -138,14 +57,14 @@ test('explains credential and provider failures without revealing private detail
   expect(bed.provider).not.toHaveBeenCalled();
 
   bed.provider.mockResolvedValueOnce(new Response('private provider details', { status: 401 }));
-  const denied = await bed.playback('private reply');
+  const denied = await transcribe();
   expect(denied.status).toBe(502);
   expect(await denied.json()).toEqual({
     error: 'OpenAI rejected the saved token. Replace it in Settings → Voice.',
   });
 
   bed.provider.mockRejectedValue(new Error('saved-token: private reply'));
-  const failure = await bed.playback('private reply');
+  const failure = await transcribe();
   expect(failure.status).toBe(502);
   expect(await failure.json()).toEqual({
     error: 'Speech provider unavailable. Try again or check Settings → Voice.',
@@ -167,25 +86,6 @@ test('rejects malformed or oversized transcripts without returning provider data
     expect(result.status).toBe(502);
     expect(await result.text()).not.toContain('private');
   }
-});
-
-test('rejects invalid WAV data and cancels oversized chunked audio', async () => {
-  const bed = await startSpeech();
-  const cancelled = vi.fn();
-  const oversized = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new Uint8Array(16 * 1024 * 1024 + 1));
-    },
-    cancel: cancelled,
-  });
-  const headers = { 'content-type': 'audio/wav' };
-  bed.provider
-    .mockResolvedValueOnce(new Response('not audio', { headers }))
-    .mockResolvedValueOnce(new Response(oversized, { headers }));
-
-  expect((await bed.playback('Malformed WAV')).status).toBe(502);
-  expect((await bed.playback('Oversized audio')).status).toBe(502);
-  expect(cancelled).toHaveBeenCalled();
 });
 
 test('both speech operations use the saved OpenAI token without provider setup', async () => {
@@ -221,9 +121,9 @@ test('both speech operations use the saved OpenAI token without provider setup',
 
 test('bounds simultaneous speech requests across both operations and cancels admitted work on shutdown', async () => {
   const bed = await startSpeech();
-  bed.provider.mockReturnValue(new Promise<Response>(() => {}));
+  bed.speak.mockReturnValue(new Promise(() => {}));
   const admitted = Array.from({ length: 4 }, () => bed.playback('A reply'));
-  await expect.poll(() => bed.provider.mock.calls.length).toBe(4);
+  await expect.poll(() => bed.speak.mock.calls.length).toBe(4);
 
   const excess = await bed.post('transcriptions', {
     body: new Blob(['recording'], { type: 'audio/webm' }),
@@ -234,20 +134,20 @@ test('bounds simultaneous speech requests across both operations and cancels adm
   bed.speech.close();
   const results = await Promise.all(admitted);
   expect(results.map((response) => response.status)).toEqual([408, 408, 408, 408]);
-  expect(bed.provider.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
+  expect(bed.speak.mock.calls.every(([, , signal]) => signal.aborted)).toBe(true);
   expect((await bed.playback('After shutdown')).status).toBe(408);
-  expect(bed.provider).toHaveBeenCalledTimes(4);
+  expect(bed.speak).toHaveBeenCalledTimes(4);
 });
 
 test('cancels the upstream operation on disconnect and releases a stalled request at the speech deadline', async () => {
   const bed = await startSpeech();
-  bed.provider.mockReturnValue(new Promise<Response>(() => {}));
+  bed.speak.mockReturnValue(new Promise(() => {}));
   const client = new AbortController();
   const dropped = bed.playback('First reply', client.signal);
-  await expect.poll(() => bed.provider.mock.calls.length).toBe(1);
+  await expect.poll(() => bed.speak.mock.calls.length).toBe(1);
   client.abort();
   await expect(dropped).rejects.toThrow();
-  await expect.poll(() => bed.provider.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  await expect.poll(() => bed.speak.mock.calls[0][2].aborted).toBe(true);
 
   const deadline = new AbortController();
   const timeout = AbortSignal.timeout.bind(AbortSignal);
@@ -256,11 +156,11 @@ test('cancels the upstream operation on disconnect and releases a stalled reques
     .mockImplementation((ms) => (ms === 60_000 ? deadline.signal : timeout(ms)));
   onTestFinished(() => timer.mockRestore());
   const waiting = bed.playback('Second reply');
-  await expect.poll(() => bed.provider.mock.calls.length).toBe(2);
+  await expect.poll(() => bed.speak.mock.calls.length).toBe(2);
   deadline.abort();
   const expired = await waiting;
   expect(expired.status).toBe(504);
   expect(await expired.json()).toEqual({ error: expect.stringMatching(/timed out/) });
-  expect(bed.provider.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  expect(bed.speak.mock.calls[1][2].aborted).toBe(true);
   expect(bed.diagnostics).not.toHaveBeenCalled();
 });

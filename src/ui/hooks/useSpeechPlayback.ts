@@ -5,6 +5,8 @@ import { useChatError } from '../components/chatError.tsx';
 import { ApiError, responseError } from '../apiRequest.ts';
 
 const openingCharacters = 240;
+// Keep later Listen clips short enough to generate and buffer within one speech request.
+const listenChunkCharacters = 600;
 export const liveChunkCharacters = 480;
 const encoder = new TextEncoder();
 
@@ -35,9 +37,9 @@ export function* speechChunks(text: string, live = false) {
   const points = Array.from(text);
   let start = 0;
   while (start < points.length) {
-    // Live replies stream PCM, so keep adjacent sentences in the same synthesis request.
+    // Realtime reads adjacent sentences together. Keep the first Listen clip short.
     const opening = !live && start === 0;
-    const length = live ? liveChunkCharacters : opening ? openingCharacters : points.length;
+    const length = live ? liveChunkCharacters : opening ? openingCharacters : listenChunkCharacters;
     const end = chunkEnd(points, start, length, opening);
     const chunk = points.slice(start, end).join('').trim();
     start = end;
@@ -46,23 +48,16 @@ export function* speechChunks(text: string, live = false) {
 }
 
 async function fetchAudio(text: string, signal: AbortSignal) {
-  const response = await fetchSpeech(text, signal);
-  return response.blob();
-}
-
-export async function fetchSpeech(text: string, signal: AbortSignal, live = false) {
-  const path = live ? 'live-playback' : 'playback';
-  const accept = live ? 'application/octet-stream' : 'audio/*';
-  const response = await fetch(`/api/ui/speech/${path}`, {
+  const response = await fetch('/api/ui/speech/playback', {
     method: 'POST',
     credentials: 'same-origin',
-    ...(live && { redirect: 'error' }),
-    headers: { Accept: accept, 'Content-Type': 'application/json' },
+    redirect: 'error',
+    headers: { Accept: 'audio/*', 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
     signal,
   });
   if (!response.ok) throw responseError(await response.text(), response.status);
-  return response;
+  return response.blob();
 }
 
 /** A transcript owns one player. The conversation's session key also scopes its cleanup. */
