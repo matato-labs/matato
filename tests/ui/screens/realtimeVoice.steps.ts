@@ -36,7 +36,8 @@ When<Call>('the caller starts speaking over WebRTC', async function () {
   this.ui.act(() =>
     this.peer.emit('conversation.item.input_audio_transcription.delta', { delta: 'Go to Paris' }),
   );
-  await this.ui.screen.findByText('Go to Paris');
+  await this.ui.screen.findByText('Transcribing');
+  expect(this.ui.screen.queryByText('Go to Paris')).toBeNull();
   expect(this.ui.api.decide).not.toHaveBeenCalled();
   this.mic.feed(0, 420);
   expect(this.peer.commands).toEqual([{ type: 'input_audio_buffer.commit' }]);
@@ -109,8 +110,16 @@ When<Call>('the WebRTC connection fails', function () {
   this.ui.act(() => this.peer.channel.onerror());
 });
 
-Then<Call>('the microphone stops without a recording upload', async function () {
-  await this.ui.screen.findByText(/WebRTC disconnected/);
+Then<Call>('the microphone stops without a recording upload', function () {
   expect(this.mic.stopTrack).toHaveBeenCalledTimes(1);
   expect(this.request.mock.calls.map(([url]) => url)).toEqual(['/api/ui/speech/live-webrtc']);
+});
+
+Then<Call>('the call error appears once in the chat pop-up', async function () {
+  const popup = await this.ui.screen.findByRole('alert');
+  expect(popup.textContent).toMatch(/WebRTC disconnected/);
+  expect(popup.closest('dialog')).toBe(this.ui.screen.getByRole('dialog', { name: 'Live voice' }));
+  expect(this.ui.screen.getAllByText(/WebRTC disconnected/)).toHaveLength(1);
+  expect(this.ui.screen.getByText('Paused')).toBeTruthy();
+  expect(popup.closest('[role="status"]')).toBeNull();
 });

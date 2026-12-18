@@ -68,14 +68,15 @@ When<Call>('the caller speaks for 31 seconds with a brief breath and then pauses
 When<Call>('the caller continues while the previous transcription finishes', function () {
   this.mic.frames(0.06);
   this.ui.act(() => this.mic.peer.complete('Show me'));
-  expect(this.ui.screen.getByText('Show me')).toBeTruthy();
+  expect(this.ui.screen.queryByText('Show me')).toBeNull();
+  expect(this.ui.screen.getByText('Transcribing')).toBeTruthy();
   expect(this.ui.api.decide).not.toHaveBeenCalled();
   this.mic.frames(0);
   this.ui.act(() => this.mic.peer.complete('the map.', 'second'));
 });
 
 Then<Call>('the call submits one joined turn and no recordings', async function () {
-  await this.ui.screen.findByText('Sending message…');
+  await this.ui.screen.findByText('Working');
   expect(this.ui.api.startCall).toHaveBeenCalledWith('trip');
   expect(this.request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT']);
   expect(this.request.mock.calls[1][0]).toMatch(/^\/api\/ui\/sessions\/voice\/voice\//);
@@ -85,7 +86,17 @@ Then<Call>('the call submits one joined turn and no recordings', async function 
 When<Call>('the caller asks Pi for directions', async function () {
   this.request.mockResolvedValueOnce(Response.json({ turn_id: '1', status: 'running' }));
   speak(this);
-  await this.ui.screen.findByText(/Processing · Speak/);
+  await this.ui.screen.findByText('Thinking');
+});
+
+When<Call>('Pi runs a tool during the call', function () {
+  update(this, view({ status: 'working', tool_running: true }));
+});
+
+Then<Call>('the call status is only {string}', function (status: string) {
+  const dialog = this.ui.screen.getByRole('dialog', { name: 'Live voice' });
+  expect(dialog.querySelector('[role="status"]')?.textContent).toBe(status);
+  expect(dialog.textContent).not.toMatch(/OpenAI|interrupt|tool|Where\?/i);
 });
 
 When<Call>('Pi previews {string}', function (text: string) {
@@ -121,7 +132,7 @@ When<Call>('the first reading finishes after its audio drains', async function (
   peer.emit('output_audio_buffer.stopped', { response_id: id });
   expect(this.mic.gate.gain.value).toBe(1);
   this.mic.sound.level = 0;
-  await this.ui.screen.findByText(/Processing · Speak/);
+  await this.ui.screen.findByText('Thinking');
   expect(this.mic.gate.gain.value).toBe(0);
 });
 
@@ -170,13 +181,13 @@ When<Call>('the microphone picks up short noise and then sustained speech', func
 });
 
 Then<Call>('the audio stops and a second message is submitted', async function () {
-  await this.ui.screen.findByText(/Processing · Speak/);
+  await this.ui.screen.findByText('Thinking');
   expect(messages(this)).toEqual(['{"message":"Where?"}', '{"message":"Book it."}']);
 });
 
 When<Call>('the second turn queues and an approval appears', function () {
   update(this, view({ queued_turns: [{ id: '2', message: 'Book it.' }] }));
-  expect(this.ui.screen.getByText(/Voice message queued/)).toBeTruthy();
+  expect(this.ui.screen.getByText('Working')).toBeTruthy();
   expect(this.mic.stream.getAudioTracks()[0].enabled).toBe(false);
   this.mic.frames(0.06, 0);
   approval(this);
@@ -184,7 +195,7 @@ When<Call>('the second turn queues and an approval appears', function () {
 });
 
 Then<Call>('speech cannot answer the approval and mute releases the track', async function () {
-  expect(this.ui.screen.getByText(/Speech does not answer/)).toBeTruthy();
+  expect(this.ui.screen.getByText('Paused')).toBeTruthy();
   expect(this.mic.peer.commands.filter((c) => c.type === 'input_audio_buffer.commit')).toHaveLength(
     2,
   );
@@ -204,7 +215,7 @@ When<Call>('the caller corrects the request before Pi starts speaking', function
 });
 
 Then<Call>('only the receipt wait is aborted and Pi receives the correction', async function () {
-  await this.ui.screen.findByText('Sending message…');
+  await this.ui.screen.findByText('Working');
   expect(this.request.mock.calls[2][1]?.signal?.aborted).toBe(true);
   expect(this.request.mock.calls.map(([, init]) => init?.method)).toEqual([
     'POST',
@@ -232,7 +243,7 @@ Then<Call>('resuming reconnects without replaying the old reply', async function
 
 When<Call>('the session disconnects before the voice message is acknowledged', async function () {
   speak(this);
-  await this.ui.screen.findByText('Sending message…');
+  await this.ui.screen.findByText('Working');
   this.ui.act(() => this.sockets[1].close());
   expect(this.request.mock.calls[1][1]?.signal?.aborted).toBe(true);
   expect(this.mic.stopTrack).toHaveBeenCalledTimes(1);
@@ -246,7 +257,7 @@ When<Call>('the call reconnects and finds the original receipt', async function 
     .mockResolvedValueOnce(Response.json(receipt))
     .mockResolvedValueOnce(Response.json({ sdp: 'answer' }));
   await this.ui.click('Resume voice');
-  expect(this.ui.screen.getByText(/Voice message found/)).toBeTruthy();
+  expect(this.ui.screen.getByText('Listening')).toBeTruthy();
   await this.ui.act(async () => this.resolve(Response.json(receipt)));
 });
 

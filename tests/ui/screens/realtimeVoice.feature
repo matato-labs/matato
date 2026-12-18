@@ -18,3 +18,4 @@ Feature: Live calls over WebRTC
   Scenario: Connection loss is visible without switching to uploads
     When the WebRTC connection fails
     Then the microphone stops without a recording upload
+    And the call error appears once in the chat pop-up

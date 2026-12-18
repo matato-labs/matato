@@ -54,8 +54,9 @@ When<VoiceWorld>('I speak and pause for {int} milliseconds', function (ms: numbe
   this.ui.act(() => this.mic.peer.complete(this.transcript));
 });
 
-Then<VoiceWorld>('the draft appears without asking Decisions', async function () {
-  await this.ui.screen.findByText('Find Berlin');
+Then<VoiceWorld>('the call shows Transcribing without asking Decisions', async function () {
+  await this.ui.screen.findByText('Transcribing');
+  expect(this.ui.screen.queryByText('Find Berlin')).toBeNull();
   expect(this.ui.api.decide).not.toHaveBeenCalled();
 });
 
@@ -64,7 +65,7 @@ Then<VoiceWorld>(
   async function () {
     const { api, screen, waitFor } = this.ui;
     await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1), { timeout: 2000 });
-    await screen.findByText('Sending message…', {}, { timeout: 2000 });
+    await screen.findByText('Working', {}, { timeout: 2000 });
     expect(api.decide).toHaveBeenCalledTimes(2);
     expect(this.request.mock.calls[1][1]?.body).toBe('{"message":"Find Berlin"}');
   },

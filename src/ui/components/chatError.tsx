@@ -10,11 +10,17 @@ import {
 } from 'react';
 
 import { CircleAlert } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 
 type ReportError = (message: string, voiceSettings?: boolean) => void;
 
 const ChatErrorContext = createContext<ReportError | null>(null);
+
+// A modal dialog makes alerts outside it inert and covers them with its backdrop.
+const AlertTarget = createContext<((target: HTMLElement | null) => void) | null>(null);
+
+export const useChatErrorTarget = () => useContext(AlertTarget);
 
 export const useChatError = () => useContext(ChatErrorContext);
 
@@ -46,6 +52,7 @@ export function ChatErrorProvider({
     voiceSettings?: boolean;
     id: number;
   } | null>(null);
+  const [target, setTarget] = useState<HTMLElement | null>(null);
   const active = useRef(visible);
   const report = useCallback<ReportError>((message, voiceSettings) => {
     if (active.current)
@@ -66,29 +73,31 @@ export function ChatErrorProvider({
     return () => clearTimeout(timer);
   }, [error]);
 
+  const popup = visible && error && (
+    <div
+      key={error.id}
+      className="pointer-events-none fixed top-3 right-3 z-50 flex max-w-[min(24rem,calc(100vw-1.5rem))] items-start gap-2 rounded-lg border border-error/25 bg-base-100 px-4 py-3 text-sm shadow-lg sm:top-4 sm:right-4"
+    >
+      <CircleAlert aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-error" />
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <p role="alert">{error.message}</p>
+        {error.voiceSettings && (
+          <Link
+            to="/settings/voice"
+            aria-label="Open speech settings"
+            className="pointer-events-auto text-secondary underline"
+          >
+            Voice settings
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <ChatErrorContext.Provider value={report}>
-      {children}
-      {visible && error && (
-        <div
-          key={error.id}
-          className="pointer-events-none fixed top-3 right-3 z-50 flex max-w-[min(24rem,calc(100vw-1.5rem))] items-start gap-2 rounded-lg border border-error/25 bg-base-100 px-4 py-3 text-sm shadow-lg sm:top-4 sm:right-4"
-        >
-          <CircleAlert aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-error" />
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <p role="alert">{error.message}</p>
-            {error.voiceSettings && (
-              <Link
-                to="/settings/voice"
-                aria-label="Open speech settings"
-                className="pointer-events-auto text-secondary underline"
-              >
-                Voice settings
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
+      <AlertTarget.Provider value={setTarget}>{children}</AlertTarget.Provider>
+      {target ? createPortal(popup, target) : popup}
     </ChatErrorContext.Provider>
   );
 }

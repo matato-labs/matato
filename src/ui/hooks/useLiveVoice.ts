@@ -14,37 +14,38 @@ import { metric, VoiceReply } from './voicePlayback.ts';
 
 const labels = {
   off: '',
-  starting: 'Starting microphone…',
-  connecting: 'Connecting call…',
+  starting: 'Connecting',
+  connecting: 'Connecting',
   listening: 'Listening',
-  recording: 'Listening to your message…',
-  transcribing: 'Finishing transcription…',
-  sending: 'Sending message…',
-  processing: 'Processing · Speak to interrupt audio',
+  recording: 'Transcribing',
+  transcribing: 'Transcribing',
+  sending: 'Working',
+  processing: 'Thinking',
   speaking: 'Speaking',
-  muted: 'Muted · Microphone and audio off',
-  disconnected: 'Disconnected · Microphone and audio off',
-  error: 'Voice paused · Microphone and audio off',
+  muted: 'Muted',
+  disconnected: 'Paused',
+  error: 'Paused',
 };
 
 type Phase = keyof typeof labels;
 type State = {
   callId?: string;
   phase: Phase;
-  notice: string;
   turnId?: string;
-  transcript?: string;
 };
-const off: State = { phase: 'off', notice: '' };
+const off: State = { phase: 'off' };
 const interrupted =
   'The call was interrupted. End the call and check unfinished actions before retrying.';
 const uncertain = 'The reply is unconfirmed. Check any external actions before retrying.';
 
 function pause(view?: SessionView, turnId?: string) {
-  if (view?.dialog) return 'Listening paused';
-  if (view?.status === 'interrupted') return 'Listening paused · Review the interrupted turn';
-  if (view?.queued_turns?.some((turn) => turn.id === turnId))
-    return 'Processing · Voice message queued';
+  if (view?.dialog || view?.status === 'interrupted') return 'Paused';
+  if (view?.queued_turns?.some((turn) => turn.id === turnId)) return 'Working';
+}
+
+function callStatus({ phase, turnId }: State, view?: SessionView) {
+  if (phase !== 'listening' && phase !== 'processing') return labels[phase];
+  return pause(view, turnId) ?? (view?.tool_running ? 'Working' : labels[phase]);
 }
 
 function problem(error: Error, phase: Phase) {
@@ -55,6 +56,10 @@ function problem(error: Error, phase: Phase) {
   if (phase === 'starting') return 'Could not connect the call. Check your microphone and network.';
   if (phase === 'transcribing') return 'Transcription failed. Check Settings → Voice.';
   return 'Could not play the reply. Resume voice to keep talking.';
+}
+
+function needsVoiceSettings(error: Error) {
+  return error instanceof ApiError && error.status === 503;
 }
 
 function checkMicrophone(view?: SessionView) {
@@ -83,25 +88,25 @@ class Voice {
     private report: ReturnType<typeof useChatError>,
   ) {}
 
-  private set(phase: Phase, notice = '', turnId = this.state.turnId) {
-    const transcript = [this.draft?.text, this.realtime?.input.partial].filter(Boolean).join(' ');
-    if (transcript && this.firstSpeech !== undefined) {
-      metric('first-text', this.firstSpeech, performance.now());
-      this.firstSpeech = undefined;
-    }
-    this.state = phase === 'off' ? off : { callId: this.callId, phase, notice, turnId, transcript };
+  private set(phase: Phase, turnId = this.state.turnId) {
+    this.state = phase === 'off' ? off : { callId: this.callId, phase, turnId };
     this.realtime?.listen(this.canListen());
     this.publish(this.state);
   }
 
-  private suspend(phase: Phase, notice = '') {
+  private suspend(
+    phase: 'off' | 'muted' | 'disconnected' | 'error',
+    error?: string,
+    settings = false,
+  ) {
     this.reply?.stop();
     this.reply = undefined;
     this.discardDraft();
     this.active?.abort();
     this.active = undefined;
     this.realtime = undefined;
-    this.set(phase, notice);
+    this.set(phase);
+    if (error) this.report?.(error, settings);
   }
 
   private hangUp(id: string) {
@@ -117,14 +122,13 @@ class Voice {
     this.callId = undefined;
     this.suspend('off');
   };
-  mute = () =>
-    this.suspend('muted', this.pending ? 'Resume to check whether the last message was sent.' : '');
+  mute = () => this.suspend('muted');
 
   stopReply = (at = performance.now()) => {
     if (!this.reply) return;
     this.reply.stop(at);
     this.reply = undefined;
-    this.set('listening', 'Reply audio stopped. Bot turns and tool actions are not canceled.');
+    this.set('listening');
   };
 
   sync(view: SessionView | undefined, live: boolean, visible: boolean, connecting: boolean) {
@@ -133,13 +137,12 @@ class Voice {
     if (!visible || document.hidden) return this.end();
     if (connecting) return;
     if (!live) return this.disconnect();
-    if (this.state.phase === 'connecting') this.set('listening', this.state.notice);
+    if (this.state.phase === 'connecting') this.set('listening');
     if (this.active) this.observe(view);
   }
 
   private disconnect() {
-    if (this.active || this.state.phase === 'error')
-      this.suspend('disconnected', 'No messages will be resent or replayed.');
+    if (this.active) this.suspend('disconnected', 'Call disconnected. Resume voice to reconnect.');
   }
 
   private observe(view?: SessionView) {
@@ -147,7 +150,7 @@ class Voice {
     this.realtime?.listen(this.canListen());
     if (this.draft && pause(view, this.state.turnId)) {
       this.discardDraft();
-      this.set('listening', 'Voice message not sent. Listening paused.');
+      this.set('listening');
     }
     const reply = this.reply;
     if (!reply || !view) return;
@@ -186,7 +189,7 @@ class Voice {
     if (error instanceof ApiError && error.status < 500 && error.status !== 408)
       this.pending = undefined;
     const retry = 'Delivery unconfirmed. Resume voice to check the message without resending it.';
-    this.suspend('error', this.pending ? retry : problem(error, phase));
+    this.suspend('error', this.pending ? retry : problem(error, phase), needsVoiceSettings(error));
   };
 
   resume = () => {
@@ -213,13 +216,13 @@ class Voice {
     });
     await Promise.all([resumeAudio, this.listen(context, signal)]);
     signal.throwIfAborted();
-    if (this.callId) return this.set('listening', this.state.notice);
+    if (this.callId) return this.set('listening');
 
     const { id, decisions } = await api.startCall(this.id);
     if (signal.aborted) return this.hangUp(id);
     this.callId = id;
     this.decisions = decisions;
-    this.set('connecting', this.state.notice);
+    this.set('connecting');
   }
 
   private async listen(context: AudioContext, signal: AbortSignal) {
@@ -228,7 +231,7 @@ class Voice {
       signal.throwIfAborted();
       this.pending = undefined;
       if (receipt.status === 'uncertain') return this.suspend('error', uncertain);
-      this.set('starting', 'Voice message found. No audio will replay.', receipt.turn_id);
+      this.set('starting', receipt.turn_id);
     }
     const failed = (message: string) => {
       if (!signal.aborted) this.suspend('error', message);
@@ -242,7 +245,7 @@ class Voice {
       failed,
       pauseMs,
       quiet,
-      update: () => this.set(this.state.phase),
+      update: () => this.measureFirstText(),
       append: (text) => this.draft?.append(text),
     });
     await capture(context, signal, {
@@ -261,10 +264,20 @@ class Voice {
     });
   }
 
+  private measureFirstText() {
+    if (this.firstSpeech === undefined) return;
+    if (!this.draft?.text && !this.realtime?.input.partial) return;
+    metric('first-text', this.firstSpeech, performance.now());
+    this.firstSpeech = undefined;
+  }
+
   private createDraft(context: AudioContext, signal: AbortSignal) {
     return new VoiceDraft(
       {
-        update: () => this.set(this.draft?.waiting ? 'listening' : this.state.phase),
+        update: () => {
+          this.measureFirstText();
+          if (this.draft?.waiting) this.set('listening');
+        },
         send: (message, at) => {
           this.discardDraft();
           void this.submit(message, at, context, signal).catch(this.failure(signal));
@@ -272,7 +285,8 @@ class Voice {
         fail: (error) => this.suspend('error', problem(error, 'transcribing')),
         ignored: (notice) => {
           this.discardDraft();
-          this.set('listening', notice);
+          this.set('listening');
+          if (notice) this.report?.(notice);
         },
       },
       this.decisions,
@@ -280,8 +294,7 @@ class Voice {
   }
 
   private async submit(message: string, at: number, context: AudioContext, signal: AbortSignal) {
-    if (this.view?.dialog) return this.set('listening', 'Not sent. Answer the request first.');
-    if (!message) return this.set('listening', 'No speech recognized. Try speaking again.');
+    if (this.view?.dialog || !message) return this.set('listening');
     this.set('sending');
     signal.throwIfAborted();
 
@@ -293,7 +306,7 @@ class Voice {
     const receipt = await api.voice(id, key, signal, { message });
     signal.throwIfAborted();
     this.pending = undefined;
-    this.set('processing', '', receipt.turn_id);
+    this.set('processing', receipt.turn_id);
     const reply = new VoiceReply(
       context,
       signal,
@@ -355,9 +368,7 @@ export function useLiveVoice(id: string, session: ReturnType<typeof useSession>,
     };
   }, [controls]);
 
-  const { phase, turnId } = state;
-  const paused = ['listening', 'processing'].includes(phase) && pause(view, turnId);
-  const status = paused || labels[phase];
-  const open = phase !== 'off';
+  const status = callStatus(state, view);
+  const open = state.phase !== 'off';
   return { ...state, controls, live, view, open, status, session: call };
 }

@@ -162,7 +162,7 @@ it('releases a microphone granted after audio suspends during setup', async () =
   );
 
   await startVoice();
-  expect(screen.getByText('Starting microphone…')).toBeTruthy();
+  expect(screen.getByText('Connecting')).toBeTruthy();
   mic.suspendAudio();
   expect(screen.getByText(/Audio was interrupted/)).toBeTruthy();
   await act(async () => grant());

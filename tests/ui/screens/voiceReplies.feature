@@ -8,6 +8,12 @@ Feature: Deliver WebRTC speech without disrupting Pi turns
     And the caller continues while the previous transcription finishes
     Then the call submits one joined turn and no recordings
 
+  Scenario: The call uses a single status for each stage of the reply
+    When the caller asks Pi for directions
+    Then the call status is only "Thinking"
+    When Pi runs a tool during the call
+    Then the call status is only "Working"
+
   Scenario: A quick answer is read in one piece
     When the caller asks Pi for directions
     And Pi previews "Of course. Take"

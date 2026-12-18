@@ -86,7 +86,6 @@ function VoiceRequest({ voice }: { voice: ReturnType<typeof useConversation>['vo
 
   return (
     <fieldset disabled={!voice.live} className="min-w-0 shrink-0">
-      <Feedback error={action.error} />
       <AgentDialog
         inCall
         dialog={dialog}
