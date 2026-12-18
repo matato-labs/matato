@@ -22,6 +22,11 @@ function conversationOutcome(result: ProviderResult, part: DeliveryPart): Provid
   return result;
 }
 
+interface ConversationAuthorization {
+  connection: Connection;
+  token: string;
+}
+
 interface ConversationDependencies {
   repository: ChannelsRepository;
 
@@ -30,9 +35,7 @@ interface ConversationDependencies {
    * @param delivery - Conversation request to authorize.
    * @returns Pinned credentials, deferred for an outage, or null if revoked.
    */
-  authorize(
-    delivery: Delivery,
-  ): Promise<{ connection: Connection; token: string } | 'deferred' | null>;
+  authorize(delivery: Delivery): Promise<ConversationAuthorization | 'deferred' | null>;
 
   /**
    * Creates or reconciles the exact requested provider thread.
@@ -51,8 +54,7 @@ interface ConversationDependencies {
 async function runConversation(
   dependencies: ConversationDependencies,
   delivery: Delivery,
-  connection: Connection,
-  token: string,
+  { connection, token }: ConversationAuthorization,
   abort: AbortController,
 ) {
   const { repository: repo } = dependencies;
@@ -186,7 +188,7 @@ async function performConversation(
     return;
   }
 
-  const { connection, token } = authorization;
+  const { connection } = authorization;
   const now = dependencies.now?.() ?? new Date();
 
   if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now.getTime()) return;
@@ -208,8 +210,7 @@ async function performConversation(
       },
     },
     delivery,
-    connection,
-    token,
+    authorization,
     abort,
   );
 }
