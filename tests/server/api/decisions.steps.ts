@@ -83,7 +83,11 @@ When<BackendWorld>('I disable the decision provider', async function () {
 });
 
 When<BackendWorld>('I set the workspace timezone to UTC', async function () {
-  await this.bed.request('/api/ui/settings', { method: 'PATCH', json: { timezone: 'UTC' } });
+  const response = await this.bed.request('/api/ui/settings', {
+    method: 'PATCH',
+    json: { timezone: 'UTC' },
+  });
+  expect(response.status).toBe(204);
 });
 
 Then<BackendWorld>('decisions still require a provider', async function () {
