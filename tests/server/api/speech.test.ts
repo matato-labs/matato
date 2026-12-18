@@ -1,92 +1,12 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
-
-import { correctTranscript } from '../../../src/pi/correctTranscript.ts';
-import { createSpeechService } from '../../../src/domain/speech/index.ts';
-import { registerErrors } from '../../../src/server/api/errors.ts';
-import { registerSpeech } from '../../../src/server/api/speech.ts';
-import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
-import { protectLocalServer } from '../../../src/server/security.ts';
-import { speechGateway } from '../../../src/server/speechGateway.ts';
+import { startSpeech as createSpeechFixture } from '../../support/speech.ts';
 import { createChannelBed } from '../../support/channels/fixtures.ts';
 import { expectDatabaseRedacted } from '../../support/security/storage.ts';
 
-async function startSpeech() {
-  const clientFetch = globalThis.fetch;
-  const provider = vi
-    .spyOn(globalThis, 'fetch')
-    .mockRejectedValue(new Error('Unexpected provider request'));
-  const fetchSecret = vi.fn((name: string) => {
-    if (name !== 'OPENAI_API_KEY') throw new Error('Unexpected credential');
-    return 'saved-token';
-  });
-  const diagnostics = vi.fn();
-  const speech = createSpeechService({ fetchSecret, gateway: speechGateway, correctTranscript });
-  const server = createHttpServer();
-  protectLocalServer(server.app);
-  registerErrors(server.app, diagnostics);
-  registerSpeech(server.app, speech);
-  onTestFinished(async () => {
-    speech.close();
-    provider.mockRestore();
-    await server.close();
-  });
-  const url = `${await server.listen(0)}/api/ui/speech`;
-  const post = (path: string, init: RequestInit) =>
-    clientFetch(`${url}/${path}`, { ...init, method: 'POST' });
-  const playback = (text: string, signal?: AbortSignal) =>
-    post('playback', {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-      signal,
-    });
-  return { post, playback, speech, fetchSecret, provider, diagnostics };
+function startSpeech() {
+  return createSpeechFixture(onTestFinished);
 }
-
-async function installCorrectionPi() {
-  const dir = await mkdtemp(join(tmpdir(), 'matato-correction-'));
-  onTestFinished(async () => {
-    vi.unstubAllEnvs();
-    await rm(dir, { recursive: true, force: true });
-  });
-  const script = `#!/usr/bin/env node
-    const args = process.argv.slice(2);
-    const option = (name) => args[args.indexOf(name) + 1];
-    const required = ['--no-tools', '--no-session', '--no-extensions', '--no-mcp', '--no-context-files'];
-    if (!required.every(flag => args.includes(flag))) process.exit(1);
-    if (option('--model') !== 'openai-codex/gpt-6.1-terra' || option('--thinking') !== 'off') process.exit(1);
-    const { transcript } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-    if (args.includes(transcript)) process.exit(1);
-    if (transcript === 'stall') return setInterval(() => {}, 1000);
-    const text = JSON.stringify({ transcript: transcript.replace('проверить', 'check') });
-    const stopReason = transcript === 'incomplete' ? 'length' : 'stop';
-    const message = { role: 'assistant', model: 'gpt-6.1-terra', stopReason, content: [{ type: 'text', text }] };
-    console.log(JSON.stringify({ type: 'message_end', message }));
-  `;
-  await writeFile(join(dir, 'pi'), script, { mode: 0o700 });
-  vi.stubEnv('PATH', dir + delimiter + process.env.PATH);
-}
-
-test('corrects live speech with isolated Terra and keeps the original on failure or timeout', async () => {
-  await installCorrectionPi();
-  const bed = await startSpeech();
-  const live = async (text: string) => {
-    bed.provider.mockResolvedValueOnce(Response.json({ text }));
-    const response = await bed.post('live-transcriptions', {
-      body: new Blob(['speech'], { type: 'audio/wav' }),
-    });
-    return response.json();
-  };
-
-  expect(await live('Can you проверить the build?')).toEqual({ text: 'Can you check the build?' });
-  expect(await live('incomplete')).toEqual({ text: 'incomplete' });
-  expect(await live('stall')).toEqual({ text: 'stall' });
-  expect(await live('')).toEqual({ text: '' });
-  expect(bed.provider).toHaveBeenCalledTimes(4);
-});
 
 test('transcribes recorder bytes and returns only WAV audio for the selected text through Portkey', async () => {
   const bed = await startSpeech();

@@ -1,0 +1,41 @@
+import { fn, spyOn } from 'jest-mock';
+
+import { correctTranscript } from '../../src/pi/correctTranscript.ts';
+import { createSpeechService } from '../../src/domain/speech/index.ts';
+import { registerErrors } from '../../src/server/api/errors.ts';
+import { registerSpeech } from '../../src/server/api/speech.ts';
+import { createHttpServer } from '../../src/server/httpLifecycle.ts';
+import { protectLocalServer } from '../../src/server/security.ts';
+import { speechGateway } from '../../src/server/speechGateway.ts';
+
+export async function startSpeech(onClose: (cleanup: () => Promise<void>) => void) {
+  const clientFetch = globalThis.fetch;
+  const provider = spyOn(globalThis, 'fetch').mockRejectedValue(
+    new Error('Unexpected provider request'),
+  );
+  const fetchSecret = fn((name: string) => {
+    if (name !== 'OPENAI_API_KEY') throw new Error('Unexpected credential');
+    return 'saved-token';
+  });
+  const diagnostics = fn();
+  const speech = createSpeechService({ fetchSecret, gateway: speechGateway, correctTranscript });
+  const server = createHttpServer();
+  protectLocalServer(server.app);
+  registerErrors(server.app, diagnostics);
+  registerSpeech(server.app, speech);
+  onClose(async () => {
+    speech.close();
+    provider.mockRestore();
+    await server.close();
+  });
+  const url = `${await server.listen(0)}/api/ui/speech`;
+  const post = (path: string, init: RequestInit) =>
+    clientFetch(`${url}/${path}`, { ...init, method: 'POST' });
+  const playback = (text: string, signal?: AbortSignal) =>
+    post('playback', {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+  return { post, playback, speech, fetchSecret, provider, diagnostics };
+}

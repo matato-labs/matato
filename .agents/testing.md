@@ -7,18 +7,19 @@ Shared infrastructure belongs in `tests/support/`, not in production modules.
 ```sh
 npm ci
 npm run check  # Typecheck, lint, format, and architecture checks.
-npm test  # Cucumber units, then Vitest integration and UI projects.
+npm test  # Cucumber scenarios, then the remaining Vitest integration and UI projects.
 npm run unit
 npm run unit -- --name 'Browser admissions'
+npm run unit -- --tags '@backend or @dom'
 npm run architecture
 npx --no-install vitest run --project features
 npm run test:ui
 npm run test:ui -- -u  # Review snapshot changes before accepting them.
 ```
 
-## Unit tests
+## Cucumber scenarios
 
-Write unit behavior in `tests/**/*.feature` with the official `@cucumber/cucumber`
+Write new unit, integration, and UI behavior in `tests/**/*.feature` with the official `@cucumber/cucumber`
 runner. Put TypeScript step definitions in a sibling `*.steps.ts` file. See
 `tests/pi/environment.feature` and `tests/pi/environment.steps.ts` for an example.
 `cucumber.mjs` loads the steps with `tsx` and enables strict mode. Each scenario
@@ -27,6 +28,12 @@ state. Cucumber matches step text across files. Reuse shared steps and scope
 cleanup hooks with feature tags. Use Scenario Outlines for equivalent cases with
 different inputs. Keep each original input and observable assertion when changing
 coverage. Do not wrap a test runner or call an entire test from one step.
+
+Tag scenarios that need the CLI bed with `@backend`. The hook in
+`tests/server/api/backend.steps.ts` builds the UI once and gives each scenario
+a fresh bed. Tag component scenarios with `@dom`. The hook in
+`tests/ui/dom.steps.ts` installs jsdom before loading React and exposes the
+render helpers through `this.ui`. Keep rendered snapshots in Vitest.
 
 ## Integration and UI tests
 

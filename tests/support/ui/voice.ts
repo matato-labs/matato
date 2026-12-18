@@ -1,14 +1,13 @@
 import { act } from '@testing-library/react';
-import { vi } from 'vitest';
+import { fn } from 'jest-mock';
+
+import { stubGlobal } from './globals.ts';
 
 export function microphone() {
-  const stopTrack = vi.fn();
+  const stopTrack = fn();
   const stream = { getTracks: () => [{ stop: stopTrack }] };
-  const getUserMedia = vi.fn(async () => stream);
-  vi.stubGlobal(
-    'navigator',
-    Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }),
-  );
+  const getUserMedia = fn(async () => stream);
+  stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }));
   let emit: BrowserRecorder['ondataavailable'] = null;
   class BrowserRecorder {
     static isTypeSupported = (type: string) => type === 'audio/webm';
@@ -26,7 +25,7 @@ export function microphone() {
       this.onstop?.();
     }
   }
-  vi.stubGlobal('MediaRecorder', BrowserRecorder);
+  stubGlobal('MediaRecorder', BrowserRecorder);
   const chunk = (data: Blob) => emit?.({ data });
   return { stream, getUserMedia, stopTrack, chunk };
 }
@@ -47,15 +46,15 @@ export function shortAudio() {
 
 export function liveAudio() {
   const mic = microphone();
-  const stop = vi.fn();
-  const start = vi.fn<(at: number) => void>();
+  const stop = fn();
+  const start = fn<(at: number) => void>();
   const clock = { now: 1 };
   const sources: Array<{ onended?: () => void }> = [];
-  const port = { onmessage: vi.fn(), close: vi.fn() };
+  const port = { onmessage: fn(), close: fn() };
   class Worklet {
     port = port;
-    connect = vi.fn();
-    disconnect = vi.fn();
+    connect = fn();
+    disconnect = fn();
   }
   let suspend: () => void;
   class Context extends EventTarget {
@@ -71,12 +70,12 @@ export function liveAudio() {
         this.dispatchEvent(new Event('statechange'));
       };
     }
-    audioWorklet = { addModule: vi.fn() };
-    resume = vi.fn(async () => {});
+    audioWorklet = { addModule: fn() };
+    resume = fn(async () => {});
     close = async () => {};
-    createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: vi.fn() });
+    createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: fn() });
     createBufferSource() {
-      const source = { start, stop, connect: vi.fn(), disconnect: vi.fn(), onended: undefined };
+      const source = { start, stop, connect: fn(), disconnect: fn(), onended: undefined };
       sources.push(source);
       return source;
     }
@@ -85,8 +84,8 @@ export function liveAudio() {
       getChannelData: () => new Float32Array(samples),
     });
   }
-  vi.stubGlobal('AudioContext', Context);
-  vi.stubGlobal('AudioWorkletNode', Worklet);
+  stubGlobal('AudioContext', Context);
+  stubGlobal('AudioWorkletNode', Worklet);
 
   function feed(level: number, ms: number) {
     const pcm = new Int16Array(1024);

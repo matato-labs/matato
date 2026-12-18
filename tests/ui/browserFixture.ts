@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { stubGlobal } from '../support/ui/globals.ts';
 
 import type {
   BrowserClientMessage,
@@ -82,7 +82,7 @@ export function controlBrowser() {
     }
   }
 
-  vi.stubGlobal('WebSocket', function (url: string) {
+  stubGlobal('WebSocket', function (url: string) {
     return url.endsWith('/browser/view') ? new BrowserSocket(url) : new original(url);
   });
   return sockets;
