@@ -36,6 +36,37 @@ Feature: Streaming live speech to Pi
     And the final transcript of "b" is "What happened?"
     Then Pi receives only "What happened?"
 
+  Scenario: A paused commit still awaiting acknowledgement cannot preview in the next draft
+    When speech starts on the live track
+    And the speaker stops before acknowledgement
+    And the live track pauses for approval
+    And speech starts on the live track
+    And the partial transcript of "old" is "Yes"
+    Then the live preview is empty
+    When the provider acknowledges item "old"
+    And the speaker stops for item "new"
+    And the final transcript of "new" is "Wait."
+    Then Pi receives only "Wait."
+
+  Scenario: New speech begins just before the pause expires
+    When speech starts on the live track
+    And the speaker stops for item "a"
+    And speech may be starting again
+    And the final transcript of "a" is "Send it."
+    Then no live message is submitted
+    When speech starts on the live track
+    And the speaker stops for item "b"
+    And the final transcript of "b" is "Tomorrow."
+    Then Pi receives only "Send it. Tomorrow."
+
+  Scenario: A brief noise does not block the completed turn
+    When speech starts on the live track
+    And the speaker stops for item "a"
+    And a brief noise starts after the final transcript of "a" is "Hello."
+    Then no live message is submitted
+    When the sound fades without speech
+    Then Pi receives only "Hello."
+
   Scenario: An incomplete stream fails closed
     When speech starts on the live track
     And the partial transcript of "a" is "Delete"

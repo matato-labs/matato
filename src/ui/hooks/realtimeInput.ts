@@ -24,6 +24,7 @@ export class RealtimeInput {
   // A paused or completed turn can still receive late transcription events.
   private retired: Array<string> = [];
   private recording = false;
+  private onset = false;
   private endedAt?: number;
   private settle?: ReturnType<typeof setTimeout>;
 
@@ -36,7 +37,16 @@ export class RealtimeInput {
     return [...this.partials.values()].join(' ').trim();
   }
 
+  // Hold a pending pause while the detector distinguishes speech from brief noise.
+  setOnset(active: boolean) {
+    if (this.onset === active) return;
+    this.onset = active;
+    if (active) clearTimeout(this.settle);
+    else this.drain();
+  }
+
   start() {
+    this.onset = false;
     clearTimeout(this.settle);
     this.endedAt = undefined;
     this.recording = true;
@@ -79,7 +89,9 @@ export class RealtimeInput {
   }
 
   private preview(id: string, text?: string, entry?: Commit) {
-    const pending = this.commits.some((item) => !item.id && !item.discarded);
+    // Until a discarded commit is acknowledged, an unbound delta could belong to it.
+    if (!entry && this.commits.some((item) => item.discarded)) return;
+    const pending = this.commits.some((item) => !item.id);
     if (!this.recording && !entry && !pending) return;
     if (!id || typeof text !== 'string') return this.events.failed(failure);
     this.partials.set(id, (this.partials.get(id) ?? '') + text);
@@ -95,11 +107,14 @@ export class RealtimeInput {
       this.events.append(entry.final!);
     }
     const at = this.endedAt;
-    if (this.commits.length || at === undefined) return;
+    if (this.onset || this.commits.length || at === undefined) return;
     // Hide the endpoint delay behind transcription, but keep extra thinking time for unfinished speech.
     const pause = this.events.pauseMs();
     this.settle = setTimeout(
-      () => this.events.quiet(at),
+      () => {
+        this.endedAt = undefined;
+        this.events.quiet(at);
+      },
       Math.max(0, at + pause - performance.now()),
     );
   }
@@ -119,6 +134,7 @@ export class RealtimeInput {
   }
 
   reset() {
+    this.onset = false;
     clearTimeout(this.settle);
     this.recording = false;
     this.endedAt = undefined;

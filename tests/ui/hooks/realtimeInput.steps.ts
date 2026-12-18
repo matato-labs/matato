@@ -74,6 +74,37 @@ When<Call>('the final transcript of {string} is {string}', function (id: string,
   mock.timers.tick(2000);
 });
 
+When<Call>('the speaker stops before acknowledgement', function () {
+  this.input.commit(performance.now());
+  expect(this.commands.shift()).toBe('input_audio_buffer.commit');
+});
+
+When<Call>('the provider acknowledges item {string}', function (id: string) {
+  this.input.event('input_audio_buffer.committed', id);
+});
+
+Then<Call>('the live preview is empty', function () {
+  expect(this.input.partial).toBe('');
+});
+
+When<Call>('speech may be starting again', function () {
+  this.input.setOnset(true);
+});
+
+When<Call>(
+  'a brief noise starts after the final transcript of {string} is {string}',
+  function (id: string, text: string) {
+    this.input.event('conversation.item.input_audio_transcription.completed', id, text);
+    this.input.setOnset(true);
+    mock.timers.tick(2000);
+  },
+);
+
+When<Call>('the sound fades without speech', function () {
+  this.input.setOnset(false);
+  mock.timers.tick(2000);
+});
+
 When<Call>('the live track pauses for approval', function () {
   this.input.reset();
 });

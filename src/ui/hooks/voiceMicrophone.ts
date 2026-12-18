@@ -33,7 +33,10 @@ function detectSpeech(events: CaptureEvents) {
     if (!voiced) floor = Math.min(0.035, floor * 0.98 + level * 0.02);
     // Tolerate a quiet consonant, but not a click, breath or brief playback echo.
     onset = Math.max(0, onset + (voiced ? duration : -duration));
-    if (onset < (playing ? 320 : 150)) return false;
+    if (onset < (playing ? 320 : 150)) {
+      realtime.input.setOnset(onset > 0);
+      return false;
+    }
     realtime.input.start();
     events.speechStart(Math.max(0, performance.now() - onset + duration));
     recording = true;
