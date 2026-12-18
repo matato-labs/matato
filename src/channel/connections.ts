@@ -286,6 +286,8 @@ export class ConnectionsManager {
     if (!(await this.token(connection))) return false;
     if (this.paused.get(connection.id) !== connection.epoch) return true;
 
+    // Finish the old adapter's shutdown before resume validates the token again.
+    await this.stopAdapters(connection.id);
     await this.resume(connection);
 
     return this.paused.get(connection.id) !== connection.epoch;
@@ -391,7 +393,7 @@ export class ConnectionsManager {
       (adapter) => adapter.id === connection.id && adapter.epoch === connection.epoch,
     );
 
-    if (active && this.paused.get(connection.id) !== connection.epoch) return;
+    if (active) return;
     await this.stopAdapters(connection.id);
     this.assertOpen();
     if (this.required(connection.id).epoch !== connection.epoch)
