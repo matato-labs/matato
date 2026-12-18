@@ -88,11 +88,15 @@ export class RealtimeInput {
     if (next.discarded) this.removeDiscarded();
   }
 
-  private preview(id: string, text?: string, entry?: Commit) {
+  private acceptsUnboundDelta() {
     // Until a discarded commit is acknowledged, an unbound delta could belong to it.
-    if (!entry && this.commits.some((item) => item.discarded)) return;
-    const pending = this.commits.some((item) => !item.id);
-    if (!this.recording && !entry && !pending) return;
+    if (this.commits.some((item) => item.discarded)) return false;
+    return this.recording || this.commits.some((item) => !item.id);
+  }
+
+  private preview(id: string, text?: string, entry?: Commit) {
+    if (!entry && !this.acceptsUnboundDelta()) return;
+
     if (!id || typeof text !== 'string') return this.events.failed(failure);
     this.partials.set(id, (this.partials.get(id) ?? '') + text);
     if (this.partial.length > voiceLimit) return this.events.failed(failure);
