@@ -22,6 +22,10 @@ export function keyringAccesses(bed: TestBed): Array<{ operation: Operation; sto
     : [];
 }
 
+export function clearKeyring(bed: TestBed): void {
+  rmSync(join(bed.environment.HOME!, 'testCredentials.json'));
+}
+
 export function keyringContents(bed: TestBed): string {
   return readFileSync(join(bed.environment.HOME!, 'testCredentials.json'), 'utf8');
 }

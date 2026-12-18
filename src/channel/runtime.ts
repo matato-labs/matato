@@ -181,10 +181,14 @@ export class ChannelRuntime {
         continue;
       }
 
-      const token = await this.ports.connections.token(connection);
-
-      if (token) this.credentials.set(connection.id, connection.epoch);
-      else this.credentials.delete(connection.id);
+      try {
+        if (await this.ports.connections.preflight(connection))
+          this.credentials.set(connection.id, connection.epoch);
+        else this.credentials.delete(connection.id);
+      } catch {
+        this.credentials.delete(connection.id);
+        this.report('channel_resume_failed');
+      }
     }
   }
 
