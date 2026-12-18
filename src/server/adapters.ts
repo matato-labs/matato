@@ -1,6 +1,5 @@
 import type { AgentsService } from '../domain/agents/index.ts';
-import type { SettingsService } from '../domain/settings/index.ts';
-import { thinkingLevels } from '../domain/settings/index.ts';
+import { DomainError, type SettingsService, thinkingLevels } from '../domain/settings/index.ts';
 import type { AgentProfile, Sessions, Turn } from '../domain/sessions/index.ts';
 import {
   BotTurnRejectedError,
@@ -344,7 +343,13 @@ export function channelSecrets(settings: SettingsService): ChannelSecrets {
      */
     get: async (key) => {
       if (!settings.listSecrets().some((secret) => secret.key === key)) return null;
-      return settings.fetchSecret(key);
+
+      try {
+        return settings.fetchSecret(key);
+      } catch (error) {
+        if (error instanceof DomainError && error.code === 'not_found') return null;
+        throw error;
+      }
     },
 
     /**

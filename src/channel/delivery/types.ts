@@ -1,8 +1,10 @@
 import type { ChannelsRepository } from '../types.ts';
 
-import type { Delivery, DeliveryPart } from './records.ts';
+import type { Connection } from '../connectionTypes.ts';
 
-import type { ProviderResult } from '../providerTypes.ts';
+import type { Delivery } from './records.ts';
+
+import type { ProviderDeliveryRequest, ProviderResult } from '../providerTypes.ts';
 
 export type DeliveryOutcome = ProviderResult;
 
@@ -29,13 +31,18 @@ export interface DeliveryWorkerDependencies {
   authorize(delivery: Delivery): 'authorized' | 'deferred' | 'revoked';
 
   /**
+   * Reads the pinned credential before claiming a provider attempt.
+   * @param connection - Connection snapshot for this delivery.
+   * @returns Current token, or null when dispatch must wait.
+   */
+  token(connection: Connection): Promise<string | null>;
+
+  /**
    * Sends one part with fresh pinned credentials and no internal retries.
-   * @param delivery - Persisted delivery and destination snapshot.
-   * @param part - Durably claimed part and attempt.
-   * @param signal - Cancellation signal that the transport must honor.
+   * @param request - Authorized delivery and its durably claimed part.
    * @returns Provider receipt or safe failure outcome.
    */
-  send(delivery: Delivery, part: DeliveryPart, signal: AbortSignal): Promise<DeliveryOutcome>;
+  send(request: ProviderDeliveryRequest): Promise<DeliveryOutcome>;
 
   /**
    * Supplies timestamps and cooldown comparisons.

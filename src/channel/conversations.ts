@@ -8,7 +8,7 @@ import type { Connection } from './connectionTypes.ts';
 
 import type { Delivery, DeliveryPart } from './delivery/records.ts';
 
-import type { ProviderResult } from './providerTypes.ts';
+import type { ProviderDeliveryRequest, ProviderResult } from './providerTypes.ts';
 
 function conversationOutcome(result: ProviderResult, part: DeliveryPart): ProviderResult {
   if (result.state === 'sent' && result.messageKey !== part.payload.external_message_key)
@@ -22,30 +22,28 @@ function conversationOutcome(result: ProviderResult, part: DeliveryPart): Provid
   return result;
 }
 
+interface ConversationAuthorization {
+  connection: Connection;
+  token: string;
+}
+
 interface ConversationDependencies {
   repository: ChannelsRepository;
 
   /**
    * Checks a conversation delivery's pinned route and credentials.
    * @param delivery - Conversation request to authorize.
-   * @returns Current connection, or null if revoked.
+   * @returns Pinned credentials, deferred for an outage, or null if revoked.
    */
-  authorize(delivery: Delivery): Promise<Connection | null>;
+  authorize(delivery: Delivery): Promise<ConversationAuthorization | 'deferred' | null>;
 
   /**
    * Creates or reconciles the exact requested provider thread.
-   * @param connection - Authorized connection snapshot.
-   * @param delivery - Pinned conversation request.
-   * @param part - Claimed thread-creation part.
-   * @param signal - Request cancellation signal.
+   * @param request - Authorized thread request with a claimed part.
    * @returns Verified thread receipt or safe failure outcome.
    */
-  ensure(
-    connection: Connection,
-    delivery: Delivery,
-    part: DeliveryPart,
-    signal: AbortSignal,
-  ): Promise<ProviderResult>;
+  ensure(request: ProviderDeliveryRequest): Promise<ProviderResult>;
+
   /**
    * Supplies thread-attempt timestamps and cooldown comparisons.
    * @returns Current time.
@@ -56,7 +54,7 @@ interface ConversationDependencies {
 async function runConversation(
   dependencies: ConversationDependencies,
   delivery: Delivery,
-  connection: Connection,
+  { connection, token }: ConversationAuthorization,
   abort: AbortController,
 ) {
   const { repository: repo } = dependencies;
@@ -88,7 +86,7 @@ async function runConversation(
   try {
     result = conversationOutcome(
       await Promise.race([
-        dependencies.ensure(connection, delivery, sending, abort.signal),
+        dependencies.ensure({ connection, delivery, part: sending, signal: abort.signal, token }),
         interrupted,
       ]),
       part,
@@ -179,14 +177,18 @@ async function performConversation(
   transports: Map<Promise<ProviderResult>, number>,
 ) {
   const { repository: repo } = dependencies;
-  const connection = await dependencies.authorize(delivery);
+  const authorization = await dependencies.authorize(delivery);
+
+  if (authorization === 'deferred') return;
 
   if (abort.signal.aborted || repo.getDelivery(delivery.id)?.state !== 'pending') return;
-  if (!connection) {
+  if (!authorization) {
     repo.updateDelivery(delivery.id, { state: 'cancelled', error: 'stale or revoked route' });
 
     return;
   }
+
+  const { connection } = authorization;
   const now = dependencies.now?.() ?? new Date();
 
   if (connection.next_attempt_at && channelTime(connection.next_attempt_at) > now.getTime()) return;
@@ -194,12 +196,12 @@ async function performConversation(
   await runConversation(
     {
       ...dependencies,
-      ensure: async (current, request, part, signal) => {
+      ensure: async (request) => {
         let transport: Promise<ProviderResult> | undefined;
 
         try {
-          transport = dependencies.ensure(current, request, part, signal);
-          transports.set(transport, request.id);
+          transport = dependencies.ensure(request);
+          transports.set(transport, request.delivery.id);
 
           return await transport;
         } finally {
@@ -208,7 +210,7 @@ async function performConversation(
       },
     },
     delivery,
-    connection,
+    authorization,
     abort,
   );
 }

@@ -1,5 +1,7 @@
 import { channelTime } from '../time.ts';
 
+import type { ProviderDeliveryRequest } from '../providerTypes.ts';
+
 import type { Connection } from '../connectionTypes.ts';
 
 import type { Delivery, DeliveryPart } from './records.ts';
@@ -140,6 +142,13 @@ class DeliveryRunner implements DeliveryWorker {
   }
 
   private async perform(task: ActiveSend): Promise<void> {
+    // A failed keyring read has no remote effect. Leave the part unclaimed.
+    if (this.dependencies.authorize(task.delivery) === 'deferred') return;
+
+    const token = await this.dependencies.token(task.connection);
+
+    if (!token) return;
+
     const claimed = this.claim(task);
 
     if (!claimed) return;
@@ -165,7 +174,13 @@ class DeliveryRunner implements DeliveryWorker {
 
     try {
       const result = await Promise.race([
-        this.invoke(delivery, part, task.controller.signal),
+        this.invoke({
+          connection: task.connection,
+          delivery,
+          part,
+          signal: task.controller.signal,
+          token,
+        }),
         task.interrupted,
       ]);
 
@@ -181,16 +196,12 @@ class DeliveryRunner implements DeliveryWorker {
     }
   }
 
-  private async invoke(
-    delivery: Delivery,
-    part: DeliveryPart,
-    signal: AbortSignal,
-  ): Promise<DeliveryOutcome> {
+  private async invoke(request: ProviderDeliveryRequest): Promise<DeliveryOutcome> {
     let transport: Promise<DeliveryOutcome> | undefined;
 
     try {
-      transport = this.dependencies.send(delivery, part, signal);
-      this.transports.set(transport, delivery.id);
+      transport = this.dependencies.send(request);
+      this.transports.set(transport, request.delivery.id);
 
       return await transport;
     } catch {
