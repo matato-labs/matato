@@ -20,6 +20,7 @@ const defaultFiles = [
   'pi/index.ts',
   'channel/index.ts',
   'browser/index.ts',
+  'providers/openai/index.ts',
   'server/index.ts',
   'server/view.tsx',
   'desktop/index.ts',

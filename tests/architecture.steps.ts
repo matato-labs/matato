@@ -61,6 +61,7 @@ Given(
       'pi',
       'channel',
       'browser',
+      'providers/openai',
       'server',
       'desktop',
       'cli',
@@ -117,7 +118,7 @@ Given(
           'playwright-core',
         ],
       ],
-      ...['storage', 'pi', 'channel', 'browser'].map((layer): ImportCase => [
+      ...['storage', 'pi', 'channel', 'browser', 'providers/openai'].map((layer): ImportCase => [
         `src/${layer}/consumer.ts`,
         targets(['server', 'desktop', 'cli', 'ui']),
       ]),
@@ -126,7 +127,7 @@ Given(
         'src/server/api/consumer.ts',
         [
           'src/domain/browser/types.ts',
-          ...targets(['storage', 'pi', 'browser']),
+          ...targets(['storage', 'pi', 'browser', 'providers/openai']),
           'node:fs',
           'fs/promises',
           'better-sqlite3',
@@ -189,6 +190,7 @@ Given(
           'node:net',
         ],
       ],
+      ['src/providers/openai/consumer.ts', ['src/domain/orders/index.ts', 'src/shared/types.ts']],
       ['src/server/api/frameworks.ts', ['src/domain/sessions/index.ts', 'hono', 'ws', 'ajv']],
       [
         'src/server/composition.ts',
@@ -197,6 +199,7 @@ Given(
           'src/channel/index.ts',
           'src/pi/index.ts',
           'src/browser/index.ts',
+          'src/providers/openai/index.ts',
           'src/storage/index.ts',
           'src/shared/types.ts',
           'node:fs',

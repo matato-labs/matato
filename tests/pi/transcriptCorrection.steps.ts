@@ -83,7 +83,8 @@ When(
   async function (this: CorrectionWorld, mode: string) {
     const speech = createSpeechService({
       fetchSecret: () => 'test-key',
-      gateway: {
+      provider: {
+        keyName: 'TEST_KEY',
         transcribe: async () => this.original,
         speak: async () => {
           throw new Error('Unexpected playback');

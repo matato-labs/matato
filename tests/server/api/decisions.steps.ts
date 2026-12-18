@@ -5,7 +5,7 @@ import { fn, spyOn } from 'jest-mock';
 import { createDecisionService } from '../../../src/domain/decisions/index.ts';
 import { registerDecisions } from '../../../src/server/api/decisions.ts';
 import { registerErrors } from '../../../src/server/api/errors.ts';
-import { openaiDecisions } from '../../../src/server/decisions/openai.ts';
+import { openaiDecisions } from '../../../src/providers/openai/index.ts';
 import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../../src/server/security.ts';
 import type { BackendWorld } from './backend.steps.ts';
@@ -169,9 +169,14 @@ Then<ApiWorld>('the API returns Apple without caching and uses the Voice key', a
   expect(this.response.headers.get('cache-control')).toBe('no-store');
   expect(await this.response.json()).toEqual({ choice: 'Apple' });
   expect(this.api.fetchSecret).toHaveBeenCalledWith('OPENAI_API_KEY');
-  expect(this.api.provider.mock.calls[0][1]?.headers).toMatchObject({
-    Authorization: 'Bearer voice-token',
-  });
+  expect(this.api.provider.mock.calls[0]).toEqual([
+    'https://api.openai.com/v1/chat/completions',
+    expect.objectContaining({
+      method: 'POST',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer voice-token', 'Content-Type': 'application/json' },
+    }),
+  ]);
 });
 
 Then<ApiWorld>('the API rejects the choice after using the replacement key', function () {

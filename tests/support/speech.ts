@@ -6,7 +6,7 @@ import { registerErrors } from '../../src/server/api/errors.ts';
 import { registerSpeech } from '../../src/server/api/speech.ts';
 import { createHttpServer } from '../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../src/server/security.ts';
-import { speechGateway } from '../../src/server/speechGateway.ts';
+import { openaiSpeech } from '../../src/providers/openai/index.ts';
 
 export async function startSpeech(onClose: (cleanup: () => Promise<void>) => void) {
   const clientFetch = globalThis.fetch;
@@ -18,7 +18,7 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
     return 'saved-token';
   });
   const diagnostics = fn();
-  const speech = createSpeechService({ fetchSecret, gateway: speechGateway, correctTranscript });
+  const speech = createSpeechService({ fetchSecret, provider: openaiSpeech, correctTranscript });
   const server = createHttpServer();
   protectLocalServer(server.app);
   registerErrors(server.app, diagnostics);

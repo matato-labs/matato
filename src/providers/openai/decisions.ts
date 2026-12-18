@@ -1,11 +1,13 @@
 import type { DecisionProvider } from '../../domain/decisions/index.ts';
 
+import { keyName, post } from './client.ts';
+
 type Completion = {
   choices?: Array<{ finish_reason: string; message: { content?: string; refusal?: string } }>;
 };
 
 export const openaiDecisions: DecisionProvider = {
-  info: { id: 'openai', label: 'OpenAI', keyName: 'OPENAI_API_KEY', sharedWith: 'Voice' },
+  info: { id: 'openai', label: 'OpenAI', keyName, sharedWith: 'Voice' },
 
   async choose(request, key, signal) {
     const schema = {
@@ -14,12 +16,11 @@ export const openaiDecisions: DecisionProvider = {
       required: ['index'],
       additionalProperties: false,
     };
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      redirect: 'error',
+    const response = await post(
+      'chat/completions',
+      key,
       signal,
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      JSON.stringify({
         model: 'gpt-4.1-mini',
         store: false,
         max_completion_tokens: 64,
@@ -36,7 +37,7 @@ export const openaiDecisions: DecisionProvider = {
           json_schema: { name: 'decision', strict: true, schema },
         },
       }),
-    });
+    );
 
     if (!response.ok) {
       await response.body?.cancel();

@@ -1,7 +1,6 @@
 import { createDecisionService, type DecisionService } from '../domain/decisions/index.ts';
-import { openaiDecisions } from './decisions/openai.ts';
+import { openaiDecisions, openaiSpeech } from '../providers/openai/index.ts';
 import { createSpeechService, type SpeechService } from '../domain/speech/index.ts';
-import { speechGateway } from './speechGateway.ts';
 import { createAgentDeletion } from './agentDeletion.ts';
 import { createBrowserRuntime, withBrowserRuntime } from './browserRuntime.ts';
 import { createWebhooksService } from '../domain/webhooks/index.ts';
@@ -224,7 +223,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     }),
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
-      gateway: speechGateway,
+      provider: openaiSpeech,
       correctTranscript,
     }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,

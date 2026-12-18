@@ -2,9 +2,9 @@ import { isBuiltin } from 'node:module';
 
 import { runtimeCycles, type ModuleEdge, type SourceGraph } from './graph.ts';
 
-const backend = /^src\/(domain|storage|pi|channel|browser|server|desktop|cli)\//;
+const backend = /^src\/(domain|storage|pi|channel|browser|providers|server|desktop|cli)\//;
 const entrypoints = /^src\/(server|desktop|cli|ui)\//;
-const outer = /^src\/(storage|pi|channel|browser|server|desktop|cli|ui)\//;
+const outer = /^src\/(storage|pi|channel|browser|providers|server|desktop|cli|ui)\//;
 const filesystem = /^(?:node:)?fs(?:\/|$)|^(?:proper-lockfile|@fastify\/send)(?:\/|$)/;
 const database = /^(?:node:sqlite|better-sqlite3|drizzle-orm|drizzle-kit)(?:\/|$)/;
 const nativeSecrets = /^@napi-rs\/keyring(?:\/|$)/;
@@ -56,14 +56,14 @@ const rules: Array<{ name: string; source: RegExp; forbidden: (edge: ModuleEdge)
   },
   {
     name: 'adapters stay independent of entrypoints and UI',
-    source: /^src\/(storage|pi|channel|browser)\//,
+    source: /^src\/(storage|pi|channel|browser|providers)\//,
     forbidden: ({ target }) => entrypoints.test(target),
   },
   {
-    name: 'server API uses services, not storage/Pi/browser or filesystem/database/native-secret implementations',
+    name: 'server API uses services, not storage/Pi/browser/providers or filesystem/database/native-secret implementations',
     source: /^src\/server\/api\//,
     forbidden: ({ target }) =>
-      /^src\/(storage|pi|browser)\//.test(target) ||
+      /^src\/(storage|pi|browser|providers)\//.test(target) ||
       [filesystem, database, nativeSecrets, browserImplementation].some((pattern) =>
         pattern.test(target),
       ),

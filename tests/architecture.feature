@@ -8,7 +8,7 @@ Feature: Application dependency boundaries
       | UI stays independent of backend and Node/Electron                                                     |
       | domains use ports, not adapter or I/O/framework implementations                                       |
       | adapters stay independent of entrypoints and UI                                                      |
-      | server API uses services, not storage/Pi/browser or filesystem/database/native-secret implementations |
+      | server API uses services, not storage/Pi/browser/providers or filesystem/database/native-secret implementations |
       | domain consumers use public root index.ts exports                                                    |
       | runtime file cycles                                                                                  |
 
