@@ -10,7 +10,7 @@ import { registerErrors } from '../../../src/server/api/errors.ts';
 import { registerSpeech } from '../../../src/server/api/speech.ts';
 import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../../src/server/security.ts';
-import { speechGateway } from '../../../src/server/speechGateway.ts';
+import { openaiSpeech } from '../../../src/providers/openai/index.ts';
 import { createChannelBed } from '../../support/channels/fixtures.ts';
 import { expectDatabaseRedacted } from '../../support/security/storage.ts';
 
@@ -24,7 +24,7 @@ async function startSpeech() {
     return 'saved-token';
   });
   const diagnostics = vi.fn();
-  const speech = createSpeechService({ fetchSecret, gateway: speechGateway, correctTranscript });
+  const speech = createSpeechService({ fetchSecret, provider: openaiSpeech, correctTranscript });
   const server = createHttpServer();
   protectLocalServer(server.app);
   registerErrors(server.app, diagnostics);
@@ -88,7 +88,7 @@ test('corrects live speech with isolated Terra and keeps the original on failure
   expect(bed.provider).toHaveBeenCalledTimes(4);
 });
 
-test('transcribes recorder bytes and returns only WAV audio for the selected text through Portkey', async () => {
+test('transcribes recorder bytes and returns only WAV audio for the selected text directly from OpenAI', async () => {
   const bed = await startSpeech();
   const wav = Buffer.from(
     '524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000',
@@ -130,6 +130,7 @@ test('transcribes recorder bytes and returns only WAV audio for the selected tex
   ]);
   const form = await requests[0].formData();
   expect(form.get('model')).toBe('whisper-1');
+  expect(form.get('response_format')).toBe('json');
   const file = form.get('file') as File;
   expect(file.name).toBe('recording.webm');
   expect(file.type).toBe('audio/webm');
@@ -226,7 +227,23 @@ test('explains credential and provider failures without revealing private detail
   expect(bed.diagnostics).not.toHaveBeenCalled();
 });
 
-test('rejects invalid WAV data and cancels oversized chunked audio before Portkey buffers it', async () => {
+test('rejects malformed or oversized transcripts without returning provider data', async () => {
+  const bed = await startSpeech();
+  for (const response of [
+    Response.json({ text: 42 }),
+    Response.json({ text: 'private'.repeat(10_000) }),
+    new Response('{"text":"private"}', { headers: { 'content-type': 'text/plain' } }),
+  ]) {
+    bed.provider.mockResolvedValueOnce(response);
+    const result = await bed.post('transcriptions', {
+      body: new Blob(['speech'], { type: 'audio/wav' }),
+    });
+    expect(result.status).toBe(502);
+    expect(await result.text()).not.toContain('private');
+  }
+});
+
+test('rejects invalid WAV data and cancels oversized chunked audio', async () => {
   const bed = await startSpeech();
   const cancelled = vi.fn();
   const oversized = new ReadableStream<Uint8Array>({

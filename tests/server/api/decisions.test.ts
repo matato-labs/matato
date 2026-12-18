@@ -3,7 +3,7 @@ import { onTestFinished, vi } from 'vitest';
 import { createDecisionService } from '../../../src/domain/decisions/index.ts';
 import { registerDecisions } from '../../../src/server/api/decisions.ts';
 import { registerErrors } from '../../../src/server/api/errors.ts';
-import { openaiDecisions } from '../../../src/server/decisions/openai.ts';
+import { openaiDecisions } from '../../../src/providers/openai/index.ts';
 import { createHttpServer } from '../../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../../src/server/security.ts';
 import { expect, test } from '../../support/fixtures.ts';
@@ -97,7 +97,14 @@ test('uses the current Voice key, rejects invalid choices and never forwards pro
   expect(result.headers.get('cache-control')).toBe('no-store');
   expect(await result.json()).toEqual({ choice: 'Apple' });
   expect(fetchSecret).toHaveBeenCalledWith('OPENAI_API_KEY');
-  expect(provider.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer voice-token' });
+  expect(provider.mock.calls[0]).toEqual([
+    'https://api.openai.com/v1/chat/completions',
+    expect.objectContaining({
+      method: 'POST',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer voice-token', 'Content-Type': 'application/json' },
+    }),
+  ]);
 
   fetchSecret.mockReturnValue('replacement');
   expect((await post()).status).toBe(502);

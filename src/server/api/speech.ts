@@ -1,7 +1,8 @@
 import type { SpeechService } from '../../domain/speech/index.ts';
 import { maxPlaybackBytes, maxRecordingBytes, speechPcmType } from '../../shared/speech.ts';
 import type { HttpApp } from '../httpLifecycle.ts';
-import { contentType, readBytes } from '../requestBody.ts';
+import { contentType } from '../../shared/httpBody.ts';
+import { readBytes } from '../requestBody.ts';
 import { httpOnly } from '../webSocketTransport.ts';
 import { ApiError } from './errors.ts';
 import { guard, noStore, validate } from './input.ts';

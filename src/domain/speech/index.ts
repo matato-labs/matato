@@ -1,6 +1,7 @@
 type SpeechAudio = Promise<ReadableStream<Uint8Array>>;
 
-export interface SpeechGateway {
+export interface SpeechProvider {
+  readonly keyName: string;
   transcribe(key: string, file: File, signal: AbortSignal): Promise<string>;
   speak(key: string, text: string, signal: AbortSignal, live: boolean): SpeechAudio;
 }
@@ -16,24 +17,24 @@ export class SpeechError extends Error {
 
 type SpeechOptions = {
   fetchSecret(key: string): string;
-  gateway: SpeechGateway;
+  provider: SpeechProvider;
   correctTranscript(text: string, signal: AbortSignal): Promise<string>;
 };
 
-function credential(fetchSecret: SpeechOptions['fetchSecret']) {
+function credential({ fetchSecret, provider }: SpeechOptions) {
   try {
-    const key = fetchSecret('OPENAI_API_KEY');
+    const key = fetchSecret(provider.keyName);
     if (key.trim()) return key;
   } catch {
     // Never pass a credential store error to the client or diagnostics.
   }
   throw new SpeechError(
     'unavailable',
-    'Set OPENAI_API_KEY in Settings → Voice and unlock the host credential store.',
+    `Set ${provider.keyName} in Settings → Voice and unlock the host credential store.`,
   );
 }
 
-/** Read the saved OpenAI key on each request. Cancel work on disconnect, timeout, or shutdown. */
+/** Read the saved provider key on each request. Cancel work on disconnect, timeout, or shutdown. */
 export function createSpeechService(options: SpeechOptions) {
   const shutdown = new AbortController();
 
@@ -44,7 +45,7 @@ export function createSpeechService(options: SpeechOptions) {
     const timeout = AbortSignal.timeout(60_000);
     const signal = AbortSignal.any([client, timeout, shutdown.signal]);
     if (signal.aborted) throw new SpeechError('cancelled', 'Speech request cancelled.');
-    const key = credential(options.fetchSecret);
+    const key = credential(options);
 
     // A provider that misses cancellation must not hold an HTTP handler or block shutdown.
     let abort!: () => void;
@@ -70,13 +71,13 @@ export function createSpeechService(options: SpeechOptions) {
   return {
     transcribe(file: File, signal: AbortSignal, live = false) {
       return run(signal, async (key, active) => {
-        const text = await options.gateway.transcribe(key, file, active);
+        const text = await options.provider.transcribe(key, file, active);
         if (!live || !text.trim()) return text;
         return options.correctTranscript(text, active);
       });
     },
     speak(text: string, signal: AbortSignal, live = false) {
-      return run(signal, (key, active) => options.gateway.speak(key, text, active, live));
+      return run(signal, (key, active) => options.provider.speak(key, text, active, live));
     },
     close() {
       shutdown.abort();

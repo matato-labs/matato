@@ -162,7 +162,7 @@ project scenarios prove that forbidden dependencies fail and valid wiring passes
 ```text
 UI -> shared contracts
 API routes -> domain/channel services
-server/runtime -> domain services + storage/Pi/channel adapters
+server/runtime -> domain services + storage/Pi/channel/provider adapters
 adapters -> domain ports
 ```
 
@@ -170,8 +170,8 @@ Shared contracts and UI cannot import backend or Node/Electron modules, includin
 direct database, native-secret, and server-framework packages. Domains cannot
 import adapters, entrypoints, UI, or filesystem/process/network/database/native-secret
 implementations. Pure helpers such as `node:crypto`, Ajv, and Cron remain allowed.
-Storage, Pi, and channel adapters cannot import entrypoints or UI. API routes
-cannot import storage, Pi, or filesystem/database/native-secret implementations directly.
+Storage, Pi, channel, and provider adapters cannot import entrypoints or UI. API routes
+cannot import storage, Pi, providers, or filesystem/database/native-secret implementations directly.
 
 Cross-domain imports use the target domain's root `index.ts`, including types.
 Other consumers also use that public entry for runtime imports. Non-domain

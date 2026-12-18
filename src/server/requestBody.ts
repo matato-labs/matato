@@ -1,6 +1,7 @@
 import { parse } from 'secure-json-parse';
 
 import type { JsonValue } from '../domain/sessions/index.ts';
+import { contentType, readLimitedBody } from '../shared/httpBody.ts';
 import type { HttpContext } from './httpLifecycle.ts';
 
 // Keep the transport error codes returned to clients outside the API error handler.
@@ -27,25 +28,10 @@ export class BodyError extends Error {
   }
 }
 
-export async function readBytes(message: Request | Response, limit: number) {
-  if (Number(message.headers.get('content-length')) > limit)
-    throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
-
-  const chunks: Array<Uint8Array> = [];
-  let size = 0;
-  const reader = message.body?.getReader();
-  try {
-    while (reader) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > limit) throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
-      chunks.push(chunk.value);
-    }
-  } finally {
-    reader?.releaseLock();
-  }
-  return Buffer.concat(chunks, size);
+export async function readBytes(message: Request, limit: number) {
+  const bytes = await readLimitedBody(message, limit);
+  if (!bytes) throw new BodyError('FST_ERR_CTP_BODY_TOO_LARGE');
+  return Buffer.from(bytes.buffer);
 }
 
 function parseJson(text: string): JsonValue {
@@ -55,10 +41,6 @@ function parseJson(text: string): JsonValue {
   } catch {
     throw new BodyError('FST_ERR_CTP_INVALID_JSON_BODY');
   }
-}
-
-export function contentType(message: Request | Response) {
-  return message.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() ?? '';
 }
 
 function mediaType(c: HttpContext) {

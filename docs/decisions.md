@@ -33,4 +33,4 @@ To set the shared key, use the existing `PUT /api/ui/secrets/OPENAI_API_KEY` end
 
 Backend consumers can depend on `Decisions` from `src/domain/decisions/index.ts` and call `decisions.decide({ question, options }, signal)`. UI callers can use `api.decide({ question, options })`.
 
-To add a provider, implement `DecisionProvider` under `src/server/decisions/` and register it in `src/server/runtime.ts`. Supply provider metadata and return the zero-based option index from `choose`. The service reads the credential for each request and checks the index before returning the choice.
+To add a provider, implement `DecisionProvider` under `src/providers/<provider>/decisions.ts` and register it in `src/server/runtime.ts`. Supply provider metadata and return the zero-based option index from `choose`. The service reads the credential for each request and checks the index before returning the choice.

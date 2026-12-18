@@ -17,6 +17,7 @@
     {
       "from": ["src/shared/**"],
       "to": [
+        "src/providers/**",
         "src/domain/**",
         "src/storage/**",
         "src/pi/**",
@@ -31,6 +32,7 @@
     {
       "from": ["src/ui/**"],
       "to": [
+        "src/providers/**",
         "src/domain/**",
         "src/storage/**",
         "src/pi/**",
@@ -44,6 +46,7 @@
     {
       "from": ["src/domain/**"],
       "to": [
+        "src/providers/**",
         "src/storage/**",
         "src/pi/**",
         "src/channel/**",
@@ -52,17 +55,17 @@
         "src/cli/**",
         "src/ui/**"
       ],
-      "message": "Keep domain logic independent of storage, Pi, channels, and application entry points."
+      "message": "Keep domain logic independent of storage, Pi, channels, providers, and application entry points."
     },
     {
-      "from": ["src/storage/**", "src/pi/**", "src/channel/**"],
+      "from": ["src/storage/**", "src/pi/**", "src/channel/**", "src/providers/**"],
       "to": ["src/server/**", "src/desktop/**", "src/cli/**", "src/ui/**"],
-      "message": "Storage, Pi, and channel code must not depend on the server, desktop, CLI, or UI."
+      "message": "Storage, Pi, channel, and provider code must not depend on the server, desktop, CLI, or UI."
     },
     {
       "from": ["src/server/api/**"],
-      "to": ["src/storage/**", "src/pi/**"],
-      "message": "API routes must call services instead of accessing storage or Pi directly."
+      "to": ["src/storage/**", "src/pi/**", "src/providers/**"],
+      "message": "API routes must call services instead of accessing storage, Pi, or providers directly."
     }
   ]
 }
