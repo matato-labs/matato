@@ -17,6 +17,7 @@ export async function speak(key: string, input: string, signal: AbortSignal, liv
   const body = JSON.stringify({
     model: 'gpt-4o-mini-tts',
     voice: 'echo',
+    speed: 1.1,
     input,
     response_format: live ? 'pcm' : 'wav',
   });
