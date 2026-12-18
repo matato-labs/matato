@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { restoreGlobals } from '../support/ui/globals.ts';
 import { api } from '../../src/ui/api.ts';
 import type { Snapshot } from '../../src/ui/apiTypes.ts';
 import { useSession } from '../../src/ui/hooks/useSession.ts';
@@ -26,6 +27,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  restoreGlobals();
   vi.useRealTimers();
 });
 

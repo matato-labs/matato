@@ -16,9 +16,7 @@ import type { ChannelsDependencies } from './types.ts';
 
 import type { Connection } from './connectionTypes.ts';
 
-import type { Delivery, DeliveryPart } from './delivery/records.ts';
-
-import type { ProviderResult } from './providerTypes.ts';
+import type { ProviderDeliveryRequest, ProviderResult } from './providerTypes.ts';
 
 export class ChannelRuntime {
   private readonly credentials = new Map<number, number>();
@@ -56,15 +54,15 @@ export class ChannelRuntime {
 
         return this.credentials.get(connection.id) === connection.epoch ? 'authorized' : 'deferred';
       },
-      send: (delivery, part, signal) => this.send(delivery, part, signal),
+      token: (connection) => ports.connections.token(connection),
+      send: (request) => this.dispatch(request),
       now: deps.now,
       onError: deps.onError,
     });
     this.conversations = createConversationWorker({
       repository: deps.repository,
       authorize: (delivery) => authority.authorizeDelivery(delivery),
-      ensure: (connection, delivery, part, signal) =>
-        this.ensure({ connection, delivery, part, signal }),
+      ensure: (request) => this.dispatch(request),
       now: deps.now,
     });
     this.admission = createAdmissionWorker({
@@ -82,51 +80,23 @@ export class ChannelRuntime {
     return this.ports.dependencies.repository;
   }
 
-  private async send(
-    delivery: Delivery,
-    part: DeliveryPart,
-    signal: AbortSignal,
-  ): Promise<ProviderResult> {
-    const connection = this.ports.authority.deliveryCurrent(delivery);
+  private async dispatch(request: ProviderDeliveryRequest): Promise<ProviderResult> {
+    const { connection, delivery, signal } = request;
 
-    if (!connection) return { state: 'rejected', error: 'stale or revoked route' };
-
-    const token = await this.ports.connections.token(connection);
-
-    if (!token || !this.ports.authority.deliveryCurrent(delivery) || signal.aborted)
-      return { state: 'rejected', error: 'credential_unavailable' };
+    if (signal.aborted || !this.ports.authority.deliveryCurrent(delivery))
+      return { state: 'rejected', error: 'stale or revoked route' };
 
     const provider = this.ports.dependencies.providers[connection.provider];
 
-    return (
-      provider.send?.({ connection, token, delivery, part, signal }) ?? {
-        state: 'rejected',
-        error: 'provider_unavailable',
-      }
-    );
-  }
+    if (delivery.purpose === 'conversation')
+      return (
+        provider.ensureConversation?.(request) ?? {
+          state: 'rejected',
+          error: 'thread_transport_unavailable',
+        }
+      );
 
-  private async ensure(request: {
-    connection: Connection;
-    delivery: Delivery;
-    part: DeliveryPart;
-    signal: AbortSignal;
-  }): Promise<ProviderResult> {
-    const { connection, delivery, signal } = request;
-    const token = await this.ports.connections.token(connection);
-
-    if (!token || !this.ports.authority.deliveryCurrent(delivery) || signal.aborted)
-      return { state: 'rejected', error: 'credential_unavailable' };
-
-    return (
-      this.ports.dependencies.providers[connection.provider].ensureConversation?.({
-        ...request,
-        token,
-      }) ?? {
-        state: 'rejected',
-        error: 'thread_transport_unavailable',
-      }
-    );
+    return provider.send?.(request) ?? { state: 'rejected', error: 'provider_unavailable' };
   }
 
   /**
@@ -181,10 +151,14 @@ export class ChannelRuntime {
         continue;
       }
 
-      const token = await this.ports.connections.token(connection);
-
-      if (token) this.credentials.set(connection.id, connection.epoch);
-      else this.credentials.delete(connection.id);
+      try {
+        if (await this.ports.connections.preflight(connection))
+          this.credentials.set(connection.id, connection.epoch);
+        else this.credentials.delete(connection.id);
+      } catch {
+        this.credentials.delete(connection.id);
+        this.report('channel_resume_failed');
+      }
     }
   }
 

@@ -123,6 +123,7 @@ interface OwnedAdapter {
 }
 
 export class ConnectionsManager {
+  private readonly paused = new Map<number, number>();
   private readonly adapters = new Set<OwnedAdapter>();
   private readonly pending = new Set<Promise<void>>();
   private closePromise?: Promise<void>;
@@ -197,6 +198,8 @@ export class ConnectionsManager {
   }
 
   private retire(id: number) {
+    this.paused.delete(id);
+
     for (const binding of this.repo.listBindings(id))
       if (binding.state === 'active') this.repo.updateBinding(binding.id, { state: 'retired' });
   }
@@ -274,13 +277,42 @@ export class ConnectionsManager {
     return this.track(() => this.readToken(connection));
   }
 
+  /**
+   * Recheck authority and restart a paused adapter only after fingerprint validation.
+   * @param connection - Connected generation from the runtime scan.
+   * @returns Whether this generation can deliver messages.
+   */
+  async preflight(connection: Connection): Promise<boolean> {
+    if (!(await this.token(connection))) return false;
+    if (this.paused.get(connection.id) !== connection.epoch) return true;
+
+    // Finish the old adapter's shutdown before resume validates the token again.
+    await this.stopAdapters(connection.id);
+    await this.resume(connection);
+
+    return this.paused.get(connection.id) !== connection.epoch;
+  }
+
+  private pause(connection: Connection) {
+    const current = this.repo.getConnection(connection.id);
+
+    if (this.closing || current?.state !== 'connected' || current.epoch !== connection.epoch)
+      return;
+
+    this.paused.set(connection.id, connection.epoch);
+    void this.stopAdapters(connection.id).catch(() => {});
+  }
+
   private async readToken(connection: Connection): Promise<string | null> {
     let value: string | null;
 
     try {
       value = await this.ports.secrets.get(connection.secret_ref);
     } catch {
-      value = null;
+      // A store outage is not revocation. Stop the adapter without retiring its routes.
+      this.pause(connection);
+
+      return null;
     }
 
     if (this.closing) return null;
@@ -366,13 +398,15 @@ export class ConnectionsManager {
     this.assertOpen();
     if (this.required(connection.id).epoch !== connection.epoch)
       throw new ChannelError('forbidden_or_stale');
+    this.paused.delete(connection.id);
     await this.startAdapter(connection, credential);
   }
 
   private async resumeToken(connection: Connection): Promise<string> {
     const credential = await this.token(connection);
 
-    if (!credential || !connection.allowed_sender_ids.length || connection.agent_id === null)
+    if (!credential) throw new ChannelError('credential_unavailable');
+    if (!connection.allowed_sender_ids.length || connection.agent_id === null)
       this.block(connection);
     if (connection.mode !== (connection.provider === 'telegram' ? 'polling' : 'gateway'))
       this.block(connection);
@@ -403,7 +437,12 @@ export class ConnectionsManager {
 
     const current = this.required(connection.id);
 
-    if (this.closing || current.epoch !== connection.epoch || current.state !== 'connected')
+    if (
+      this.closing ||
+      this.paused.get(connection.id) === connection.epoch ||
+      current.epoch !== connection.epoch ||
+      current.state !== 'connected'
+    )
       await this.stopAdapter(adapter);
   }
 

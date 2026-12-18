@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 
+import { restoreGlobals } from './globals.ts';
 import { api } from '../../../src/ui/api.ts';
 import { diagnosticsApi } from '../../../src/ui/diagnosticsApi.ts';
 import {
@@ -44,6 +45,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'desktop');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  restoreGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });

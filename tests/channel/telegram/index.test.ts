@@ -1,11 +1,13 @@
 import type { Snapshot } from '../../../src/shared/apiTypes.ts';
 import {
+  type ChannelConnection,
   connectIntegration,
   conversationFor,
   outgoingMessages,
   telegramUpdate,
   test,
 } from '../../support/channels/fixtures.ts';
+import { clearKeyring, failKeyring, keyringAccesses } from '../../support/security/keyring.ts';
 import { containsReply } from '../../support/webSocket.ts';
 
 test.concurrent('Telegram messages stream to the UI, reply once, and resume without replay after restart', async ({
@@ -61,6 +63,59 @@ test.concurrent('Telegram messages stream to the UI, reply once, and resume with
     (await bed.json<Snapshot>(`/api/ui/sessions/${session.id}/snapshot`)).view.messages,
   ).toHaveLength(4);
 }, 15_000);
+
+test.concurrent.for(['running', 'restarting'])(
+  'Telegram resumes after a keyring outage while %s without losing the connection',
+  { timeout: 15_000 },
+  async (phase, { channelBed: bed, expect }) => {
+    const connection = await connectIntegration(bed);
+    const reads = () => keyringAccesses(bed).filter(({ operation }) => operation === 'get').length;
+    const before = reads();
+
+    failKeyring(bed, 'get', 'Keyring unavailable');
+    if (phase === 'restarting') await bed.restart();
+
+    await expect.poll(reads, { timeout: 5000 }).toBeGreaterThan(before + 1);
+    const status = await bed.json<{ connections: Array<ChannelConnection> }>('/api/ui/connections');
+    expect(status.connections[0]).toMatchObject({ state: 'connected', epoch: connection.epoch });
+
+    bed.pi.configure({ turns: [{ text: 'Back online.' }] });
+    const polls = () => bed.provider.requests.filter(({ path }) => path === '/getUpdates').length;
+    const paused = polls();
+    const attempts = reads();
+
+    bed.provider.telegram.push(telegramUpdate());
+    await expect.poll(reads, { timeout: 5000 }).toBeGreaterThan(attempts);
+    expect(polls()).toBe(paused);
+    expect(outgoingMessages(bed, 'telegram')).toHaveLength(0);
+
+    failKeyring(bed);
+
+    await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 6000 }).toHaveLength(1);
+    expect(outgoingMessages(bed, 'telegram')[0].body.text).toBe('Back online.');
+  },
+);
+
+test.concurrent('Telegram disconnects when the saved token is missing from the keyring', async ({
+  channelBed: bed,
+  expect,
+}) => {
+  const connection = await connectIntegration(bed);
+  clearKeyring(bed);
+
+  await expect
+    .poll(
+      async () => {
+        const status = await bed.json<{ connections: Array<ChannelConnection> }>(
+          '/api/ui/connections',
+        );
+
+        return status.connections[0];
+      },
+      { timeout: 5000 },
+    )
+    .toMatchObject({ state: 'disconnected', epoch: connection.epoch + 1 });
+});
 
 test.concurrent('Telegram ignores unauthorized, malformed, edited, and attachment-only messages but admits caption text', async ({
   channelBed: bed,

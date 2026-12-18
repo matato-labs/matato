@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { stubGlobal } from './globals.ts';
 
 import type { SessionReadRequest, SnapshotEvent } from '../../../src/ui/apiTypes.ts';
 import { snapshot } from './fixtures.ts';
@@ -40,7 +40,7 @@ export function controlSession(initial?: (url: string) => SnapshotEvent | undefi
     }
   }
 
-  vi.stubGlobal('WebSocket', ControlledSocket);
+  stubGlobal('WebSocket', ControlledSocket);
   return sockets;
 }
 
@@ -75,5 +75,5 @@ export function seedSession(event: SnapshotEvent = { type: 'snapshot', ...snapsh
     }
   }
 
-  vi.stubGlobal('WebSocket', SeededSocket);
+  stubGlobal('WebSocket', SeededSocket);
 }

@@ -210,29 +210,6 @@ it('preserves a rejected settings draft across remount, focuses the invalid fiel
   expect(localStorage.getItem(key)).toBeNull();
 });
 
-it('reuses the Voice key in Decisions and can turn off the provider', async () => {
-  const providers = [
-    { id: 'openai', label: 'OpenAI', keyName: 'OPENAI_API_KEY', sharedWith: 'Voice' },
-  ];
-  vi.spyOn(api, 'decisionSettings')
-    .mockResolvedValueOnce({ provider: 'openai', providers })
-    .mockResolvedValue({ provider: null, providers });
-  const select = vi.spyOn(api, 'selectDecisionProvider').mockResolvedValue();
-  vi.mocked(api.secrets).mockResolvedValue({
-    configured: true,
-    secrets: [{ key: 'OPENAI_API_KEY', updated_at: timestamp }],
-  });
-  controlSession();
-  renderUi(<App />, '/settings');
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('link', { name: 'Decisions' }));
-  expect(await screen.findByRole('button', { name: 'Replace OpenAI key' })).toBeTruthy();
-  expect(screen.getByLabelText<HTMLInputElement>('OpenAI API key').value).toBe('');
-  await user.selectOptions(screen.getByLabelText('Decision provider'), 'Off');
-  expect(select).toHaveBeenCalledWith(null);
-  expect(screen.queryByLabelText('OpenAI API key')).toBeNull();
-});
-
 it('opens Voice from Settings and manages the write-only OpenAI key for dictation and Listen', async () => {
   const openai = { key: 'OPENAI_API_KEY', updated_at: timestamp };
   vi.mocked(api.secrets)

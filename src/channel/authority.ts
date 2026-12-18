@@ -135,14 +135,19 @@ export class ChannelAuthority {
   /**
    * Validates a delivery before and after reading its pinned credential.
    * @param delivery - Persisted delivery to authorize.
-   * @returns Authorized connection, or null when authority is unavailable.
+   * @returns Fresh credentials, deferred for an outage, or null for a revoked route.
    */
-  async authorizeDelivery(delivery: Delivery): Promise<Connection | null> {
+  async authorizeDelivery(delivery: Delivery) {
     const connection = this.deliveryCurrent(delivery);
 
-    if (!connection || !(await this.ports.connections.token(connection))) return null;
+    if (!connection) return null;
 
-    return this.deliveryCurrent(delivery);
+    const token = await this.ports.connections.token(connection);
+    const current = this.deliveryCurrent(delivery);
+
+    if (!current) return null;
+
+    return token ? { connection: current, token } : ('deferred' as const);
   }
 
   /**

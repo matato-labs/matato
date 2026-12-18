@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { vi } from 'vitest';
+import { spyOn } from 'jest-mock';
 
 import { api } from '../../../src/ui/api.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
@@ -14,9 +14,14 @@ export function setupVoice() {
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  vi.spyOn(api, 'startCall').mockResolvedValue({ id: 'voice', decisions: true });
-  vi.spyOn(api, 'endCall').mockResolvedValue();
-  vi.spyOn(api, 'decide').mockResolvedValue({ choice: 'send' });
+  const start = spyOn(api, 'startCall').mockResolvedValue({ id: 'voice', decisions: true });
+  const end = spyOn(api, 'endCall').mockResolvedValue();
+  const decide = spyOn(api, 'decide').mockResolvedValue({ choice: 'send' });
+  return () => {
+    start.mockRestore();
+    end.mockRestore();
+    decide.mockRestore();
+  };
 }
 
 export function voiceSockets() {

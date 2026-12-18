@@ -10,7 +10,7 @@ import type {
   SnapshotEvent,
 } from '../../../src/shared/apiTypes.ts';
 import { snapshot, submitPrompt } from '../bots/fixtures.ts';
-import { createConversation } from '../fixtures.ts';
+import { createConversation } from '../conversation.ts';
 import type { TestBed } from '../testBed.ts';
 
 export function webPrompt(message: string): string {
