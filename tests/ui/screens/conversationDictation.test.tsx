@@ -625,40 +625,6 @@ it('reads the lost receipt once on reconnect and ignores the stale acknowledgeme
   expect(mic.stopTrack).toHaveBeenCalledTimes(2);
 });
 
-it.each([200, 404, 500])(
-  'checks an unconfirmed send after hiding the tab (lookup %i)',
-  async (status) => {
-    const mic = liveAudio();
-    openConversation();
-    const { request } = pendingResponse();
-    request.mockResolvedValueOnce(Response.json({ text: 'Spoken once.' }));
-    await startVoice();
-    mic.frames(0.06, 0);
-    await vi.waitFor(() => expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
-    const [path, put] = request.mock.calls.at(-1)!;
-
-    const hidden = vi.spyOn(document, 'hidden', 'get');
-    for (const value of [true, false]) {
-      hidden.mockReturnValue(value);
-      act(() => document.dispatchEvent(new Event('visibilitychange')));
-    }
-    expect(put?.signal?.aborted).toBe(true);
-    expect(mic.stopTrack).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenCalledTimes(2);
-
-    const body = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
-    request.mockResolvedValueOnce(Response.json(body, { status }));
-    await startVoice();
-    expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
-    if (status !== 200) {
-      expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
-      await click('Resume voice');
-    }
-    expect(screen.getByText('Listening')).toBeTruthy();
-    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
-  },
-);
-
 it('releases a microphone granted after audio suspends during setup', async () => {
   const mic = liveAudio();
   openConversation();

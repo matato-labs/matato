@@ -6,7 +6,7 @@ import type {
 } from '../../../src/domain/botMessages/index.ts';
 import type { JsonObject } from '../../../src/domain/sessions/types.ts';
 import type { Snapshot } from '../../../src/shared/apiTypes.ts';
-import { createConversation } from '../fixtures.ts';
+import { createConversation } from '../conversation.ts';
 import type { MockRequest, MockTurn } from '../pi/scenario.ts';
 import type { TestBed } from '../testBed.ts';
 

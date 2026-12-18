@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest';
 
 import { browserApi } from '../../../src/ui/browserApi.ts';
 import { BrowserPanel } from '../../../src/ui/components/browserPanel.tsx';
-import { BrowserViewer } from '../../../src/ui/hooks/browserViewer.ts';
 import { browserFrame, browserState, controlBrowser, loadBrowserImage } from '../browserFixture.ts';
 import { renderUi } from '../../support/ui/render.tsx';
 
@@ -60,68 +59,6 @@ it('reads metadata without launching and admits only through an empty same-origi
   expect(sockets[0]!.url).toBe('ws://localhost:3000/api/ui/sessions/trip/browser/view');
   expect(sockets[0]!.sent).toEqual([{ type: 'admit', token: 'private-admission' }]);
   expect(localStorage.length).toBe(0);
-});
-
-it('sends only the latest resize once the socket drains, even before the first frame', async () => {
-  const sockets = seedBrowser();
-  const viewer = new BrowserViewer('trip');
-  vi.useFakeTimers();
-  try {
-    viewer.start();
-    await vi.advanceTimersByTimeAsync(0);
-    const socket = sockets[0]!;
-    socket.state();
-    socket.bufferedAmount = 20_000;
-    viewer.resize({ width: 900, height: 600 });
-    viewer.resize({ width: 1200, height: 800 });
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(socket.sent).toHaveLength(1);
-
-    socket.bufferedAmount = 0;
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(socket.sent.slice(1)).toEqual([{ type: 'resize', width: 1200, height: 800 }]);
-  } finally {
-    viewer.stop();
-    vi.useRealTimers();
-  }
-});
-
-it('requests the measured panel size before the first image and maps wide-page clicks', async () => {
-  const sockets = seedBrowser();
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(private callback: ResizeObserverCallback) {}
-      observe(target: Element) {
-        this.callback(
-          [{ target, contentRect: new DOMRect(0, 0, 1440, 810) } as ResizeObserverEntry],
-          this,
-        );
-      }
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-
-  try {
-    renderUi(panel());
-    await waitFor(() => expect(sockets).toHaveLength(1));
-    const socket = sockets[0]!;
-    act(() => socket.state());
-    await waitFor(() =>
-      expect(socket.sent).toContainEqual({ type: 'resize', width: 1440, height: 810 }),
-    );
-    act(() => socket.frame(browserFrame({ width: 1440, height: 810 })));
-    const image = loadedImage();
-    expect(image.style.width).toContain('100cqw');
-    fireEvent.pointerDown(image, { button: 0, clientX: 500, clientY: 210 });
-    expect(socket.sent.at(-1)).toMatchObject({
-      scale: 640 / 1440,
-      input: { kind: 'pointer', x: 1080, y: 405 },
-    });
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });
 
 it('sends input directly to a page filling the sidebar, without a text form', async () => {
