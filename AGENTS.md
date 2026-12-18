@@ -10,9 +10,15 @@ Edit [src/prompt.ts](src/prompt.ts) to change Matato's built-in agent instructio
 
 The same file formats host context, bot messages, webhook events, automation results, and document references. Keep persisted turn formats compatible with retry checks and transcript display. Pi's own prompt, tool descriptions, installed skills, and user-authored instructions remain separate inputs.
 
-## Internal references
+## Testing
 
-Read the [testing guide](.agents/testing.md) only when you need details on test layout, rules, or commands.
+All tests must use Cucumber or snapshot testing. Use Cucumber for unit, integration, and UI behavior tests. Write scenarios in `.feature` files and step definitions in sibling `.steps.ts` files.
+
+Use Vitest only for rendered UI snapshots. Do not add non-snapshot Vitest tests or new cases to existing non-snapshot Vitest tests. Write those cases in Cucumber instead.
+
+See the [testing guide](.agents/testing.md) for fixtures, file layout, and commands.
+
+## Internal references
 
 Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) when the user explicitly asks to connect to the Omarchy VM or run a PR's desktop app there.
 
