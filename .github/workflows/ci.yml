@@ -20,7 +20,22 @@ jobs:
     name: matis
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: useblacksmith/checkout@v1 # v4
+      # Allow a transient network outage to clear after Git's built-in retries.
+      - &checkout
+        id: checkout
+        uses: useblacksmith/checkout@v1 # v4
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - &checkoutDelay
+        name: Wait before retrying checkout
+        if: steps.checkout.outcome == 'failure'
+        working-directory: ${{ github.workspace }}
+        run: sleep 60
+      - &retryCheckout
+        name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Install Matis release
@@ -47,9 +62,9 @@ jobs:
   application:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: useblacksmith/checkout@v1 # v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *checkoutDelay
+      - *retryCheckout
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -78,9 +93,9 @@ jobs:
       run:
         working-directory: pi-package
     steps:
-      - uses: useblacksmith/checkout@v1 # v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *checkoutDelay
+      - *retryCheckout
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -93,9 +108,9 @@ jobs:
   prTitle:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: useblacksmith/checkout@v1 # v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *checkoutDelay
+      - *retryCheckout
       - uses: actions/setup-node@v4
         with:
           node-version: 24
