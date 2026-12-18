@@ -21,8 +21,8 @@ MATATO_PI_EXTERNAL_ORIGIN=https://office.example.ts.net matato-pi backend
 
 Replace the example host. Include the HTTPS port if nonstandard. Do not include credentials,
 a subpath, query or fragment. Forward HTTP and WebSocket upgrades to the local listener.
-Keep the browser origin intact. For [live voice](liveVoice.md), disable buffering on
-`/api/ui/speech/live-playback`.
+Keep the browser origin intact. For [live voice](liveVoice.md), allow direct WebRTC
+connections from the client to OpenAI. The host needs HTTPS and secure WebSocket access to OpenAI.
 
 Alternatively, use `matato-pi backend --tailscale` with a connected local Tailscale client.
 The [Tailscale helper](../src/cli/tailscale.ts) allows the local node's HTTPS hostname on

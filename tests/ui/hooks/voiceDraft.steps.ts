@@ -6,16 +6,12 @@ import { expect } from 'expect';
 
 import { VoiceDraft } from '../../../src/ui/hooks/voiceDraft.ts';
 
-const audio = new Blob(['speech'], { type: 'audio/wav' });
-
 class VoiceCall {
   readonly draft: VoiceDraft;
   readonly messages: Array<{ text: string; at: number }> = [];
   readonly notices: Array<string | undefined> = [];
   readonly errors: Array<Error> = [];
   readonly checks: Array<string> = [];
-  readonly transcripts: Array<string | Promise<string>> = [];
-  finishTranscript?: (text: string) => void;
   readonly options: Array<Array<string>> = [];
   resolvePending?: (response: Response) => void;
   pendingSignal?: AbortSignal | null;
@@ -34,9 +30,6 @@ class VoiceCall {
   }
 
   async request(path: string, init: RequestInit) {
-    if (path === '/api/ui/speech/live-transcriptions') {
-      return Response.json({ text: await this.transcripts.shift() });
-    }
     if (path !== '/api/decisions') throw new Error(`Unexpected voice request: ${path}`);
     const body: { question: string; options: Array<string> } = JSON.parse(String(init.body));
     this.checks.push(body.question);
@@ -67,7 +60,6 @@ After({ tags: '@voiceDraft' }, function (this: VoiceWorld) {
   mock.timers.reset();
   mock.restoreAll();
   expect(this.call.errors).toEqual([]);
-  expect(this.call.transcripts).toEqual([]);
   expect(this.call.answers).toEqual([]);
   for (const options of this.call.options) expect(options).toEqual(['send', 'wait', 'ignore']);
 });
@@ -77,23 +69,8 @@ Given('Decisions will answer {string}', function (this: VoiceWorld, answers: str
 });
 
 When('the speaker says {string}', async function (this: VoiceWorld, text: string) {
-  this.call.transcripts.push(text);
-  this.call.draft.segment(audio);
-  await setImmediate();
-});
-
-When('the last segment is still being transcribed', function (this: VoiceWorld) {
-  this.call.transcripts.push(
-    new Promise<string>((resolve) => {
-      this.call.finishTranscript = resolve;
-    }),
-  );
-  this.call.draft.segment(audio);
-});
-
-When('the last transcript arrives as {string}', async function (this: VoiceWorld, text: string) {
-  if (!this.call.finishTranscript) throw new Error('No pending transcription');
-  this.call.finishTranscript(text);
+  this.call.draft.resume();
+  this.call.draft.append(text);
   await setImmediate();
 });
 

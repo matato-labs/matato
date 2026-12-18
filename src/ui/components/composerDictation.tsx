@@ -233,6 +233,9 @@ export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps
             {bot}
           </h1>
           {voice.callId && <CallDuration key={voice.callId} />}
+          <p className="mt-1 text-sm text-muted">
+            AI voice · OpenAI receives audio while listening
+          </p>
           <CallStatus {...voice} />
         </div>
         {children}

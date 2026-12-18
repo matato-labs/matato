@@ -8,8 +8,9 @@ import type { SessionView } from '../apiTypes.ts';
 import { maxTurnPause, VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { useSession } from './useSession.ts';
+import { RealtimeVoice } from './realtimeVoice.ts';
 import { capture } from './voiceMicrophone.ts';
-import { VoiceReply } from './voicePlayback.ts';
+import { metric, VoiceReply } from './voicePlayback.ts';
 
 const labels = {
   off: '',
@@ -51,14 +52,14 @@ function problem(error: Error, phase: Phase) {
   if (['NotAllowedError', 'SecurityError'].includes(error?.name))
     return 'Microphone access was denied. Allow access, then resume voice or keep typing.';
   if (error?.name === 'NotFoundError') return 'No microphone found. Connect one and resume voice.';
-  if (phase === 'starting') return 'Check your audio device and microphone permissions.';
+  if (phase === 'starting') return 'Could not connect the call. Check your microphone and network.';
   if (phase === 'transcribing') return 'Transcription failed. Check Settings → Voice.';
   return 'Could not play the reply. Resume voice to keep talking.';
 }
 
 function checkMicrophone(view?: SessionView) {
   if (view?.status === 'interrupted') return interrupted;
-  const audio = window.AudioContext && window.AudioWorkletNode;
+  const audio = window.AudioContext && window.AudioWorkletNode && globalThis.RTCPeerConnection;
   if (!audio || !navigator.mediaDevices?.getUserMedia || !globalThis.crypto?.randomUUID)
     return 'Voice needs a supported browser on HTTPS or localhost. You can still type.';
 }
@@ -70,6 +71,8 @@ class Voice {
   private active?: AbortController;
   private reply?: VoiceReply;
   private draft?: VoiceDraft;
+  private realtime?: RealtimeVoice;
+  private firstSpeech?: number;
   private pending?: { id: string; key: string };
   private callId?: string;
   private decisions = true;
@@ -81,10 +84,13 @@ class Voice {
   ) {}
 
   private set(phase: Phase, notice = '', turnId = this.state.turnId) {
-    this.state =
-      phase === 'off'
-        ? off
-        : { callId: this.callId, phase, notice, turnId, transcript: this.draft?.text };
+    const transcript = [this.draft?.text, this.realtime?.input.partial].filter(Boolean).join(' ');
+    if (transcript && this.firstSpeech !== undefined) {
+      metric('first-text', this.firstSpeech, performance.now());
+      this.firstSpeech = undefined;
+    }
+    this.state = phase === 'off' ? off : { callId: this.callId, phase, notice, turnId, transcript };
+    this.realtime?.listen(this.canListen());
     this.publish(this.state);
   }
 
@@ -94,6 +100,7 @@ class Voice {
     this.discardDraft();
     this.active?.abort();
     this.active = undefined;
+    this.realtime = undefined;
     this.set(phase, notice);
   }
 
@@ -137,6 +144,7 @@ class Voice {
 
   private observe(view?: SessionView) {
     if (view?.status === 'interrupted') return this.suspend('error', interrupted);
+    this.realtime?.listen(this.canListen());
     if (this.draft && pause(view, this.state.turnId)) {
       this.discardDraft();
       this.set('listening', 'Voice message not sent. Listening paused.');
@@ -147,9 +155,19 @@ class Voice {
     reply.preview(view, this.failure(reply.abort.signal));
   }
 
+  private canListen() {
+    return (
+      !!this.active &&
+      !this.active.signal.aborted &&
+      !['starting', 'connecting', 'sending'].includes(this.state.phase) &&
+      !pause(this.view, this.state.turnId)
+    );
+  }
+
   private discardDraft() {
     this.draft?.cancel();
     this.draft = undefined;
+    this.firstSpeech = undefined;
   }
 
   private receiptFailure(error: Error) {
@@ -212,28 +230,34 @@ class Voice {
       if (receipt.status === 'uncertain') return this.suspend('error', uncertain);
       this.set('starting', 'Voice message found. No audio will replay.', receipt.turn_id);
     }
+    const failed = (message: string) => {
+      if (!signal.aborted) this.suspend('error', message);
+    };
+    const pauseMs = () => this.draft?.pauseMs ?? maxTurnPause;
+    const quiet = (at: number) => {
+      this.set('transcribing');
+      this.draft?.quiet(at);
+    };
+    this.realtime = new RealtimeVoice(context, signal, {
+      failed,
+      pauseMs,
+      quiet,
+      update: () => this.set(this.state.phase),
+      append: (text) => this.draft?.append(text),
+    });
     await capture(context, signal, {
-      canListen: () =>
-        !signal.aborted &&
-        !['starting', 'connecting', 'sending'].includes(this.state.phase) &&
-        !pause(this.view, this.state.turnId),
+      realtime: this.realtime,
+      canListen: () => !signal.aborted && this.canListen(),
       // Only guard against playback echo while there is audio to interrupt.
       playing: () => this.state.phase === 'speaking',
-      pauseMs: () => this.draft?.pauseMs ?? maxTurnPause,
       speechStart: (at) => {
         this.stopReply(at);
+        if (!this.draft) this.firstSpeech = at;
         this.draft ??= this.createDraft(context, signal);
         this.draft.resume();
         this.set('recording');
       },
-      segment: (audio) => this.draft?.segment(audio),
-      quiet: (at) => {
-        this.set('transcribing');
-        this.draft?.quiet(at);
-      },
-      failed: (message) => {
-        if (!signal.aborted) this.suspend('error', message);
-      },
+      failed,
     });
   }
 
@@ -259,17 +283,22 @@ class Voice {
     if (this.view?.dialog) return this.set('listening', 'Not sent. Answer the request first.');
     if (!message) return this.set('listening', 'No speech recognized. Try speaking again.');
     this.set('sending');
+    signal.throwIfAborted();
 
     const key = crypto.randomUUID();
     const id = this.callId;
-    if (!id) throw new Error('No active call');
+    if (!id || !this.realtime) throw new Error('No active call');
     this.pending = { id, key };
+    metric('submit', at, performance.now());
     const receipt = await api.voice(id, key, signal, { message });
     signal.throwIfAborted();
     this.pending = undefined;
     this.set('processing', '', receipt.turn_id);
-    const reply = new VoiceReply(context, signal, { id: receipt.turn_id, endedAt: at }, (phase) =>
-      this.set(phase),
+    const reply = new VoiceReply(
+      context,
+      signal,
+      { id: receipt.turn_id, endedAt: at, realtime: this.realtime.output },
+      (phase) => this.set(phase),
     );
     this.reply = reply;
     if (waitingForVoice.some((status) => receipt.status === status)) this.observe(this.view);

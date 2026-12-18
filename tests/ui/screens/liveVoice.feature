@@ -8,9 +8,8 @@ Feature: Live voice in a conversation
 
   Scenario: Recheck an unpunctuated draft after a pause
     Given a live voice call transcribes "Find Berlin"
-    When I speak and pause for 900 milliseconds
+    When I speak and pause for 420 milliseconds
     Then the draft appears without asking Decisions
-    When I stay silent for another 150 milliseconds
     Then Decisions waits once and sends the unchanged draft on the second check
 
   Scenario Outline: Check an unconfirmed send after hiding the tab

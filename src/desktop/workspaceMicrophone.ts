@@ -45,7 +45,7 @@ export function registerWorkspaceMicrophone(window: BrowserWindow, targetOrigin:
       const { response } = await dialog.showMessageBox(window, {
         type: 'question',
         message: 'Allow microphone access for dictation and live voice?',
-        detail: `${targetOrigin()} sends speech to OpenAI for transcription.`,
+        detail: `${targetOrigin()} sends each dictation recording to OpenAI. During live calls, your microphone streams directly to OpenAI while listening, including background audio.`,
         buttons: ['Cancel', 'Allow microphone'],
         defaultId: 0,
         cancelId: 0,

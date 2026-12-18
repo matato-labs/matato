@@ -1,6 +1,6 @@
 export const keyName = 'OPENAI_API_KEY';
 
-type Endpoint = 'audio/transcriptions' | 'audio/speech' | 'chat/completions';
+type Endpoint = 'audio/transcriptions' | 'chat/completions' | 'realtime/calls';
 
 export function post(
   endpoint: Endpoint,

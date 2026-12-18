@@ -1,6 +1,5 @@
 import { fn, spyOn } from 'jest-mock';
 
-import { correctTranscript } from '../../src/pi/correctTranscript.ts';
 import { createSpeechService } from '../../src/domain/speech/index.ts';
 import { registerErrors } from '../../src/server/api/errors.ts';
 import { registerSpeech } from '../../src/server/api/speech.ts';
@@ -18,7 +17,8 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
     return 'saved-token';
   });
   const diagnostics = fn();
-  const speech = createSpeechService({ fetchSecret, provider: openaiSpeech, correctTranscript });
+  const speak = fn<typeof openaiSpeech.speak>().mockRejectedValue(new Error('Unexpected playback'));
+  const speech = createSpeechService({ fetchSecret, provider: { ...openaiSpeech, speak } });
   const server = createHttpServer();
   protectLocalServer(server.app);
   registerErrors(server.app, diagnostics);
@@ -37,5 +37,5 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
       body: JSON.stringify({ text }),
       signal,
     });
-  return { post, playback, speech, fetchSecret, provider, diagnostics };
+  return { post, playback, speech, fetchSecret, provider, speak, diagnostics };
 }

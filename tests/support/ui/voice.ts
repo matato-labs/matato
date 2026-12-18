@@ -5,7 +5,8 @@ import { stubGlobal } from './globals.ts';
 
 export function microphone() {
   const stopTrack = fn();
-  const stream = { getTracks: () => [{ stop: stopTrack }] };
+  const track = { enabled: true, stop: stopTrack };
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const getUserMedia = fn(async () => stream);
   stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }));
   let emit: BrowserRecorder['ondataavailable'] = null;
@@ -30,26 +31,62 @@ export function microphone() {
   return { stream, getUserMedia, stopTrack, chunk };
 }
 
-// Deliver the short clip on demand. Node 24.22 rejects a BYOB read larger
-// than the remaining bytes if the response has already closed.
-export function shortAudio() {
-  const stream = new ReadableStream({
-    type: 'bytes',
-    pull(controller) {
-      controller.enqueue(new Uint8Array(960).fill(20));
-      controller.close();
-      controller.byobRequest?.respond(0);
-    },
-  });
-  return new Response(stream, { headers: { 'content-type': 'application/octet-stream' } });
+type Command = {
+  type: string;
+  response?: { metadata: { reading: string }; input: Array<{ content: Array<{ text: string }> }> };
+};
+
+export class Peer {
+  commands: Array<Command> = [];
+  channel = {
+    readyState: 'open',
+    send: (body: string) => this.commands.push(JSON.parse(body)),
+    close: fn(),
+    onmessage: (_event: { data: string }) => {},
+    onerror: () => {},
+  };
+  get readings() {
+    return this.commands.flatMap(({ response }) =>
+      response ? [response.input[0].content[0].text] : [],
+    );
+  }
+
+  complete(transcript: string, id = 'item') {
+    this.emit('input_audio_buffer.committed', { item_id: id });
+    this.emit('conversation.item.input_audio_transcription.completed', { transcript, item_id: id });
+  }
+
+  play() {
+    const response = this.commands.at(-1)?.response;
+    if (!response) throw new Error('No reading requested');
+    this.emit('response.created', { response: { ...response, id: response.metadata.reading } });
+  }
+
+  createDataChannel = () => this.channel;
+  addTrack = fn();
+  createOffer = async () => ({ sdp: 'offer' });
+  setLocalDescription = fn();
+  setRemoteDescription = fn();
+  close = fn();
+
+  emit(type: string, fields = {}) {
+    this.channel.onmessage({ data: JSON.stringify({ type, item_id: 'item', ...fields }) });
+  }
 }
 
 export function liveAudio() {
   const mic = microphone();
-  const stop = fn();
-  const start = fn<(at: number) => void>();
-  const clock = { now: 1 };
-  const sources: Array<{ onended?: () => void }> = [];
+  const peer = new Peer();
+  stubGlobal(
+    'RTCPeerConnection',
+    class {
+      constructor() {
+        return peer;
+      }
+    },
+  );
+  const sound = { level: 0.5 };
+  const gate = { gain: { value: 0 }, connect: fn() };
   const port = { onmessage: fn(), close: fn() };
   class Worklet {
     port = port;
@@ -59,9 +96,7 @@ export function liveAudio() {
   let suspend: () => void;
   class Context extends EventTarget {
     sampleRate = 48_000;
-    get currentTime() {
-      return clock.now;
-    }
+    currentTime = 1;
     state: AudioContextState = 'running';
     constructor() {
       super();
@@ -74,23 +109,20 @@ export function liveAudio() {
     resume = fn(async () => {});
     close = async () => {};
     createMediaStreamSource = () => ({ connect: (node: Worklet) => node, disconnect: fn() });
-    createBufferSource() {
-      const source = { start, stop, connect: fn(), disconnect: fn(), onended: undefined };
-      sources.push(source);
-      return source;
-    }
-    createBuffer = (_channels: number, samples: number, rate: number) => ({
-      duration: samples / rate,
-      getChannelData: () => new Float32Array(samples),
+    createGain = () => gate;
+    createAnalyser = () => ({
+      connect: () => gate,
+      fftSize: 1024,
+      getFloatTimeDomainData: (array: Float32Array) => array.fill(sound.level),
     });
   }
   stubGlobal('AudioContext', Context);
   stubGlobal('AudioWorkletNode', Worklet);
 
   function feed(level: number, ms: number) {
-    const pcm = new Int16Array(1024);
+    const duration = 1024 / 48;
     act(() => {
-      for (let i = 0; i < (ms * 48) / pcm.length; i++) port.onmessage({ data: { pcm, level } });
+      for (let i = 0; i < ms / duration; i++) port.onmessage({ data: { duration, level } });
     });
   }
   function frames(...levels: Array<number>) {
@@ -99,8 +131,5 @@ export function liveAudio() {
   function suspendAudio() {
     act(suspend);
   }
-  function endClip() {
-    act(() => sources.shift()?.onended?.());
-  }
-  return { ...mic, start, stop, frames, feed, suspendAudio, clock, endClip };
+  return { ...mic, peer, gate, sound, frames, feed, suspendAudio };
 }

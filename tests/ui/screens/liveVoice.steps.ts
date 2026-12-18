@@ -33,6 +33,7 @@ interface VoiceWorld extends DomWorld {
   mic: ReturnType<DomWorld['ui']['liveAudio']>;
   request: Mock<typeof fetch>;
   status: number;
+  transcript: string;
 }
 
 Given<VoiceWorld>('a live voice call transcribes {string}', async function (text: string) {
@@ -40,7 +41,8 @@ Given<VoiceWorld>('a live voice call transcribes {string}', async function (text
   this.mic = this.ui.liveAudio();
   this.ui.openConversation();
   this.request = fn<typeof fetch>().mockReturnValue(new Promise<Response>(() => {}));
-  this.request.mockResolvedValueOnce(Response.json({ text }));
+  this.transcript = text;
+  this.request.mockResolvedValueOnce(Response.json({ sdp: 'answer' }));
   stubGlobal('fetch', this.request);
   await this.ui.click('Start voice call');
 });
@@ -49,6 +51,7 @@ When<VoiceWorld>('I speak and pause for {int} milliseconds', function (ms: numbe
   mocked(this.ui.api.decide).mockResolvedValueOnce({ choice: 'wait' });
   this.mic.frames(0.06);
   this.mic.feed(0, ms);
+  this.ui.act(() => this.mic.peer.complete(this.transcript));
 });
 
 Then<VoiceWorld>('the draft appears without asking Decisions', async function () {
@@ -56,15 +59,11 @@ Then<VoiceWorld>('the draft appears without asking Decisions', async function ()
   expect(this.ui.api.decide).not.toHaveBeenCalled();
 });
 
-When<VoiceWorld>('I stay silent for another {int} milliseconds', function (ms: number) {
-  this.mic.feed(0, ms);
-});
-
 Then<VoiceWorld>(
   'Decisions waits once and sends the unchanged draft on the second check',
   async function () {
     const { api, screen, waitFor } = this.ui;
-    await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1), { timeout: 2000 });
     await screen.findByText('Sending message…', {}, { timeout: 2000 });
     expect(api.decide).toHaveBeenCalledTimes(2);
     expect(this.request.mock.calls[1][1]?.body).toBe('{"message":"Find Berlin"}');
@@ -74,6 +73,7 @@ Then<VoiceWorld>(
 When<VoiceWorld>('I hide and reopen the tab during the send', async function () {
   const { act, waitFor, mocks } = this.ui;
   this.mic.frames(0.06, 0);
+  act(() => this.mic.peer.complete(this.transcript));
   await waitFor(() => expect(this.request.mock.calls.at(-1)?.[1]?.method).toBe('PUT'));
   const hidden = mocks.spyOn(document, 'hidden', 'get');
   for (const value of [true, false]) {
@@ -91,7 +91,9 @@ Then<VoiceWorld>('the microphone stops and the send is interrupted', function ()
 When<VoiceWorld>('restarting voice returns receipt status {int}', async function (status: number) {
   this.status = status;
   const body = { turn_id: 'saved', status: 'completed', reply: 'Do not replay.' };
-  this.request.mockResolvedValueOnce(Response.json(body, { status }));
+  this.request
+    .mockResolvedValueOnce(Response.json(body, { status }))
+    .mockResolvedValueOnce(Response.json({ sdp: 'answer' }));
   await this.ui.click('Start voice call');
 });
 
@@ -99,11 +101,16 @@ Then<VoiceWorld>('the call resumes without repeating the message', async functio
   const { screen, click } = this.ui;
   const { request, status } = this;
   const path = request.mock.calls[1][0];
-  expect(request.mock.calls.at(-1)).toMatchObject([path, { method: 'GET' }]);
+  expect(request.mock.calls[2]).toMatchObject([path, { method: 'GET' }]);
   if (status !== 200) {
     expect(screen.getByText(/delivery unconfirmed/i)).toBeTruthy();
     await click('Resume voice');
   }
   expect(screen.getByText('Listening')).toBeTruthy();
-  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET']);
+  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual([
+    'POST',
+    'PUT',
+    'GET',
+    'POST',
+  ]);
 });

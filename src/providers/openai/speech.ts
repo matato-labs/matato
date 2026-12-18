@@ -11,18 +11,22 @@ const reasons: Record<number, string> = {
 };
 
 export async function requestSpeech(
-  endpoint: 'audio/transcriptions' | 'audio/speech',
+  endpoint: 'audio/transcriptions' | 'realtime/calls',
   key: string,
   signal: AbortSignal,
   body: FormData | string,
 ) {
   const response = await post(endpoint, key, signal, body);
-  if (response.status === 200) return response;
+  if (response.status === 200 || (endpoint === 'realtime/calls' && response.status === 201))
+    return response;
 
   await response.body?.cancel();
-  const reason =
-    reasons[response.status] ?? `could not complete the speech request (HTTP ${response.status}).`;
-  throw new SpeechError('provider', `OpenAI ${reason}`);
+  throw speechFailure(response.status);
+}
+
+export function speechFailure(status: number) {
+  const reason = reasons[status] ?? `could not complete the speech request (HTTP ${status}).`;
+  return new SpeechError('provider', `OpenAI ${reason}`);
 }
 
 export async function readSpeech(response: Response, types: Set<string>, limit: number) {
