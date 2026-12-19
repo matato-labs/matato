@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import type { JsonObject } from '../../../src/domain/sessions/index.ts';
 import { localTools } from '../../../src/server/mcp/local.ts';
-import type { McpContext } from '../../../src/server/mcp/types.ts';
 
 export async function callLocal(
   root: string,
@@ -17,7 +16,10 @@ export async function callLocal(
     agentId: 42,
     signal,
     paths: { memory: root, workspace: root },
-  } as McpContext);
+    requestId: 'local',
+    redact: (text) => text,
+    request: () => assert.fail('Local tools must not dispatch API requests'),
+  });
   const item = result.content[0];
   assert.equal(item.type, 'text');
   if (result.isError) throw new Error(item.text);

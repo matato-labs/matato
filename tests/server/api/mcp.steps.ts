@@ -2,6 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Given, Then, When, type DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
+import { rename } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { JsonObject } from '../../../src/domain/sessions/types.ts';
 import type { Automation as StoredAutomation } from '../../../src/domain/automations/index.ts';
@@ -216,14 +218,48 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
   const { result } = (await duplicate.json()) as { result: ToolResult };
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /repeated call ID/);
-  const { webhooks } = await this.mcp.json<{ webhooks: Array<{ id: string; name: string }> }>(
-    'webhookList',
+  // A reloaded Pi client can reuse the same numeric request ID for a new call.
+  const listing = await this.mcp.post(
+    { id: request.id, method: 'tools/call', params: { name: 'webhookList', arguments: {} } },
+    { 'x-matato-pi-client': 'dc56e7bc-eab8-4af7-a656-f8252b990a74' },
   );
+  assert.equal(listing.status, 200);
+  const reply = (await listing.json()) as { result: ToolResult };
+  const { webhooks } = JSON.parse(toolText(reply.result)) as {
+    webhooks: Array<{ id: string; name: string }>;
+  };
   assert.equal(webhooks.length, 1);
   assert.equal(webhooks[0].name, 'Intake');
   assert.ok(!('token' in webhooks[0]));
   await this.mcp.call('webhookDelete', { id: webhooks[0].id });
 });
+
+Then<McpWorld>(
+  'an unavailable memory directory produces a sanitized MCP diagnostic',
+  async function () {
+    const root = join(this.bed.environment.HOME!, '.config', 'matato-pi-dev', 'memory');
+    await rename(root, root + '-offline');
+    const args = { path: 'global/notes.md', oldText: '', newText: 'private memory contents' };
+    const result = await this.mcp.rpc<ToolResult>('tools/call', {
+      name: 'memoryMutate',
+      arguments: args,
+    });
+    assert.equal(result.isError, true);
+
+    const { logs } = await this.bed.json<{ logs: Array<{ level: string; message: string }> }>(
+      '/api/ui/diagnostics',
+    );
+    assert.ok(
+      logs.some(
+        ({ level, message }) => level === 'error' && message === 'MCP tool failed: memoryMutate',
+      ),
+    );
+    const output = JSON.stringify({ result, logs });
+    for (const sensitive of [root, args.newText, this.mcp.token, this.mcp.session.id]) {
+      assert.ok(!output.includes(sensitive));
+    }
+  },
+);
 
 Then<McpWorld>('MCP rejects unsafe arguments before dispatch', async function () {
   for (const [name, args] of [

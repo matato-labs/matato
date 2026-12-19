@@ -3,14 +3,15 @@ import type { TObject } from 'typebox';
 import type { JsonObject } from '../../domain/sessions/index.ts';
 import type { applicationPaths } from '../paths.ts';
 
+export type ActionMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
 export type McpContext = {
   redact(text: string): string;
-  paths: ReturnType<typeof applicationPaths>;
-  sessionId: string;
-  agentId: number | null;
+  paths: Pick<ReturnType<typeof applicationPaths>, 'memory' | 'workspace'>;
+  agentId: number;
   signal: AbortSignal;
   requestId: string;
-  request(method: string, path: string, body?: object): Promise<Response>;
+  request(method: ActionMethod, path: string, body?: JsonObject): Promise<Response>;
 };
 
 export type McpResult = {

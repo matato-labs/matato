@@ -1,6 +1,7 @@
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 
+import { actionBody, actionFields } from '../api/schema.ts';
 import { apiResult } from './result.ts';
 import { message, type McpTool } from './types.ts';
 
@@ -14,99 +15,11 @@ const statusSchema = Type.Object(
 );
 const messageId = Type.String({ pattern: '^[0-9]{1,20}$' });
 const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 50 }));
-const actionVariants = Type.Union([
-  Type.Object(
-    { action: Type.Literal('send'), text: Type.String({ minLength: 1, maxLength: 4000 }) },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Union([
-        Type.Literal('list_guilds'),
-        Type.Literal('server_info'),
-        Type.Literal('list_channels'),
-        Type.Literal('channel_info'),
-        Type.Literal('list_roles'),
-        Type.Literal('list_pins'),
-      ]),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { action: Type.Literal('fetch_messages'), limit, before: Type.Optional(messageId) },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { action: Type.Literal('member_info'), member_id: messageId },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Literal('search_members'),
-      query: Type.String({ minLength: 1, maxLength: 100 }),
-      limit,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Literal('edit'),
-      external_message_key: messageId,
-      text: Type.String({ minLength: 1, maxLength: 2000 }),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Union([
-        Type.Literal('pin'),
-        Type.Literal('unpin'),
-        Type.Literal('delete_message'),
-      ]),
-      external_message_key: messageId,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Literal('create_thread'),
-      external_message_key: messageId,
-      name: Type.String({ minLength: 1, maxLength: 100 }),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      action: Type.Union([Type.Literal('add_role'), Type.Literal('remove_role')]),
-      member_id: messageId,
-      role_id: messageId,
-    },
-    { additionalProperties: false },
-  ),
-]);
-
-// Provider converters require a root object; validate action-specific fields before dispatch.
+// Pi providers need a flat root object. Use the API's variants to check field combinations.
+const actionVariants = Type.Unsafe(actionBody);
 const actionSchema = Type.Object(
   {
-    action: Type.Union([
-      Type.Literal('send'),
-      Type.Literal('list_guilds'),
-      Type.Literal('server_info'),
-      Type.Literal('list_channels'),
-      Type.Literal('channel_info'),
-      Type.Literal('list_roles'),
-      Type.Literal('list_pins'),
-      Type.Literal('fetch_messages'),
-      Type.Literal('member_info'),
-      Type.Literal('search_members'),
-      Type.Literal('edit'),
-      Type.Literal('pin'),
-      Type.Literal('unpin'),
-      Type.Literal('delete_message'),
-      Type.Literal('create_thread'),
-      Type.Literal('add_role'),
-      Type.Literal('remove_role'),
-    ]),
+    action: Type.Enum(Object.keys(actionFields)),
     text: Type.Optional(
       Type.String({
         minLength: 1,
@@ -168,7 +81,12 @@ export const channelTools: Array<McpTool> = [
       "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. send/edit require text; edit/pin/unpin/delete_message/create_thread require external_message_key; create_thread also requires name; member_info requires member_id; search_members requires query; add_role/remove_role require member_id and role_id. Omit fields unrelated to the selected action. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
     parameters: actionSchema,
     execute: async (args, ctx) => {
-      if (!Value.Check(actionVariants, args))
+      if (
+        !Value.Check(actionVariants, args) ||
+        (args.action === 'edit' &&
+          typeof args.text === 'string' &&
+          Array.from(args.text).length > 2000)
+      )
         return message('Invalid channel action parameters.', true);
       return apiResult(ctx, 'POST', 'internal/channel-actions', {
         ...args,
@@ -180,7 +98,7 @@ export const channelTools: Array<McpTool> = [
     name: 'messageDestinations',
     label: 'Message destinations',
     description:
-      'Discover verified, server-allowlisted destinations for explicit sending. Returns connection_id, provider, label, channel_key, guild_key and thread_key. Requires bridge credentials only, not a session or profile. Resolve ambiguity with the user; never guess IDs or omit a selected thread.',
+      'Discover verified, server-allowlisted destinations for explicit sending. Returns connection_id, provider, label, channel_key, guild_key and thread_key. Requires an active bot session, but no channel binding. Resolve ambiguity with the user; never guess IDs or omit a selected thread.',
     parameters: destinationsSchema,
     execute: (_, ctx) => apiResult(ctx, 'GET', 'internal/message-destinations'),
   },
@@ -197,7 +115,7 @@ export const channelTools: Array<McpTool> = [
     name: 'messageStatus',
     label: 'Message status',
     description:
-      'Read an explicit message delivery receipt {id,state} by ID from messageSend. Requires bridge credentials only. Uncertain means delivery may have occurred, not permission to retry.',
+      'Read an explicit message delivery receipt {id,state} by ID from messageSend. Use the bot session that sent the message. Uncertain means delivery may have occurred, not permission to retry.',
     parameters: receiptSchema,
     execute: ({ id }, ctx) => apiResult(ctx, 'GET', `internal/message-status?id=${id}`),
   },

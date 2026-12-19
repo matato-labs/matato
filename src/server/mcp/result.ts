@@ -2,7 +2,12 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { message, type McpContext } from './types.ts';
+import type { JsonObject } from '../../domain/sessions/index.ts';
+import { message, type ActionMethod, type McpContext } from './types.ts';
+
+export function redactIdentity(token: string, sessionId: string) {
+  return (text: string) => text.replaceAll(token, '[redacted]').replaceAll(sessionId, '[redacted]');
+}
 
 async function preview(text: string) {
   const bytes = Buffer.from(text);
@@ -16,7 +21,12 @@ async function preview(text: string) {
   return `${bytes.toString('utf8', 0, 16_000)}\n[Truncated at 16000 bytes. Read redacted response: ${path}.${notice}]`;
 }
 
-export async function apiResult(ctx: McpContext, method: string, path: string, body?: object) {
+export async function apiResult(
+  ctx: Pick<McpContext, 'request' | 'redact'>,
+  method: ActionMethod,
+  path: string,
+  body?: JsonObject,
+) {
   const response = await ctx.request(method, path, body);
   if (response.status === 204) return message('Deleted.');
 

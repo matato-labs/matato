@@ -53,7 +53,7 @@ async function acquireLock(fd: number, signal?: AbortSignal) {
   signal?.throwIfAborted();
 }
 
-function validatePath(path: string, agentId: number | null) {
+function validatePath(path: string, agentId: number) {
   const parts = path.split('/');
   const component = /^[A-Za-z0-9_-]+$/;
   const scopeLength = ['global', 'bots', 'users'].indexOf(parts[0]) + 1;
@@ -66,7 +66,7 @@ function validatePath(path: string, agentId: number | null) {
   )
     throw new LocalToolError('Invalid memory path or bot scope.');
 
-  if (parts[0] === 'bots' && (agentId === null || parts[1] !== String(agentId)))
+  if (parts[0] === 'bots' && parts[1] !== String(agentId))
     throw new LocalToolError('Invalid memory path or bot scope.');
   return parts;
 }

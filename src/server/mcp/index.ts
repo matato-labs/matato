@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { Value } from 'typebox/value';
 
 import type { JsonObject } from '../../domain/sessions/index.ts';
-import { ApiError } from '../api/errors.ts';
+import { ApiError, reportFailure } from '../api/errors.ts';
 import { noStore } from '../api/input.ts';
 import { source } from '../api/internal.ts';
 import type { ApiServices } from '../api/services.ts';
@@ -14,7 +14,8 @@ import type { BridgeScope } from '../security.ts';
 import { readBody } from '../requestBody.ts';
 import { httpOnly } from '../webSocketTransport.ts';
 import { tools } from './catalog.ts';
-import { message, type McpContext } from './types.ts';
+import { redactIdentity } from './result.ts';
+import { message, type McpContext, type McpResult } from './types.ts';
 
 const catalog = tools.map(({ name, label, description, parameters }) => ({
   name,
@@ -27,7 +28,7 @@ function authorize(c: HttpContext, services: ApiServices) {
   const session = source(c, services, true);
   if (session.agent_id === null) throw new ApiError(403, 'Bot profile required');
   services.agents.requireActive(session.agent_id);
-  return session;
+  return { sessionId: session.session_id, agentId: session.agent_id };
 }
 
 // Mount the same validated action handlers as HTTP, without making a network round trip.
@@ -79,6 +80,13 @@ function admit(c: HttpContext, services: ApiServices, id: string | number) {
   return key;
 }
 
+function redactResult(result: McpResult, redact: McpContext['redact']) {
+  for (const item of result.content) {
+    if (item.type === 'text') item.text = redact(item.text);
+  }
+  return result;
+}
+
 function createServer(
   c: HttpContext,
   services: ApiServices,
@@ -96,7 +104,7 @@ function createServer(
     if (!Value.Check(tool.parameters, args)) return message('Invalid tool arguments.', true);
 
     try {
-      const { session_id: sessionId, agent_id: agentId } = authorize(c, services);
+      const { sessionId, agentId } = authorize(c, services);
       const signal = c.req.raw.signal;
       signal.throwIfAborted();
       const key = admit(c, services, requestId);
@@ -107,22 +115,24 @@ function createServer(
         );
 
       const token = c.req.header('authorization')!.slice('Bearer '.length);
-      const redact = (text: string) =>
-        text.replaceAll(token, '[redacted]').replaceAll(sessionId, '[redacted]');
+      const redact = redactIdentity(token, sessionId);
       const result = await tool.execute(args as JsonObject, {
         redact,
         paths: services.paths,
         agentId,
-        sessionId,
         signal,
         requestId: key,
         request: dispatch(c, sessionId),
       });
-      for (const item of result.content) {
-        if (item.type === 'text') item.text = redact(item.text);
+      return redactResult(result, redact);
+    } catch (error) {
+      // Exceptions may contain paths, arguments or credentials. Report only the catalog name.
+      if (!c.req.raw.signal.aborted && !(error instanceof ApiError)) {
+        reportFailure(
+          (failure) => services.diagnostics.reportError(failure),
+          new Error(`MCP tool failed: ${tool.name}`),
+        );
       }
-      return result;
-    } catch {
       return message(
         'Tool failed. No retry was made. Check the current state before retrying.',
         true,

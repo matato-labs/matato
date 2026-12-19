@@ -66,6 +66,9 @@ Feature: Native MCP tools for a Pi session
   Scenario: A lost response does not cause a second webhook
     Then Pi cannot replay a webhook creation after losing its response
 
+  Scenario: Record unexpected tool failures without disclosing worker data
+    Then an unavailable memory directory produces a sanitized MCP diagnostic
+
   Scenario: Tools enforce schemas and file scope
     Then MCP rejects unsafe arguments before dispatch
 
