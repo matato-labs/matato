@@ -147,6 +147,14 @@ function bodyFailure(error: BodyError, c: HttpContext) {
   if (error.statusCode === 413) return c.json({ error: 'Request body too large' }, 413);
 }
 
+export function reportFailure(reportError: (error: Error) => void, error: Error) {
+  try {
+    reportError(error);
+  } catch {
+    console.error('API error reporting failed');
+  }
+}
+
 function fallback(error: Error, c: HttpContext, reportError: (error: Error) => void) {
   const body = error instanceof BodyError && bodyFailure(error, c);
   if (body) return body;
@@ -156,11 +164,7 @@ function fallback(error: Error, c: HttpContext, reportError: (error: Error) => v
   if (status) return c.json({ error: error.message }, status);
   if (validationErrors.has(error.message)) return c.json({ error: 'Operation failed' }, 422);
 
-  try {
-    reportError(error);
-  } catch {
-    console.error('API error reporting failed');
-  }
+  reportFailure(reportError, error);
 
   return c.json({ error: 'Operation failed' }, operationalFailure(error) ? 422 : 500);
 }

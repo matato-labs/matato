@@ -159,7 +159,7 @@ export const sendBody = object(
   ['destination', 'text', 'request_key'],
 );
 
-const actionFields: Record<string, Array<string>> = {
+export const actionFields: Record<string, Array<string>> = {
   send: ['text'],
   list_guilds: [],
   server_info: [],
