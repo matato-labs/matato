@@ -46,6 +46,7 @@ export function systemPrompt(input: SessionPromptInput): string {
     input.customPackageRoot &&
       `Put reusable skills in skills/<name>/SKILL.md and extensions in extensions/ under ${JSON.stringify(input.customPackageRoot)}. Restart the session to load them. Do not modify the bundled package.`,
     'Matato tools are native MCP tools. Prefix the short tool names in these instructions and skills with mcp__matato__, for example mcp__matato__list_bots. Use them instead of calling the application API from the shell.',
+    'If saved instructions name a Matato tool in camelCase, use its listed snake_case equivalent (for example, messageSend becomes mcp__matato__message_send). Keep argument names unchanged.',
     `Use application tools for application data. Never access the application database${input.databasePath ? ` at ${JSON.stringify(input.databasePath)}` : ''} or its WAL, SHM, or journal files directly. Task-specific workspace databases are allowed.`,
     input.timezone &&
       `User timezone: ${input.timezone}. Use this timezone for local dates, times, and schedules.`,
