@@ -144,7 +144,7 @@ async function mutate(target: string, oldText: string, newText: string, signal?:
 }
 
 export const memoryMutateTool: McpTool = {
-  name: 'memoryMutate',
+  name: 'memory_mutate',
   label: 'Mutate memory',
   description:
     'Create, edit, or forget Markdown memory with a cross-process lock and exact-text conflict checks. Uses Linux flock on a local filesystem. One file per call; no multi-file transaction. Read first; preserve unrelated facts.',

@@ -5,7 +5,7 @@ description: Recall, save, update, or forget durable facts across conversations.
 
 # Memory
 
-Use file and shell tools only to list, search, and read memory. Use `memoryMutate` for ALL mutations, including creation, corrections, organization, and forget requests. Never mutate memory with `write`, `edit`, or shell commands. If `memoryMutate` is unavailable or fails, report the failure; do not fall back to direct writes. Read `MATATO_PI_MEMORY_DIR` and `MATATO_PI_AGENT_ID` from the environment. The application supplies the absolute memory root under its config directory. Do not guess the config path or use the skill directory. If the memory root is missing, report that memory is unavailable. Without a bot ID, do not guess a bot folder.
+Use file and shell tools only to list, search, and read memory. Use `memory_mutate` for ALL mutations, including creation, corrections, organization, and forget requests. Never mutate memory with `write`, `edit`, or shell commands. If `memory_mutate` is unavailable or fails, report the failure; do not fall back to direct writes. Read `MATATO_PI_MEMORY_DIR` and `MATATO_PI_AGENT_ID` from the environment. The application supplies the absolute memory root under its config directory. Do not guess the config path or use the skill directory. If the memory root is missing, report that memory is unavailable. Without a bot ID, do not guess a bot folder.
 
 ## Structure
 
@@ -37,9 +37,9 @@ Do not browse another bot's folder or unrelated users' folders. Do not disclose 
 
 Choose the narrowest correct scope. Use `global/` only for common non-sensitive facts safe for every bot and user. Use `bots/<bot-id>/` for this bot's procedures and context. Use `users/<platform>/<user-id>/` for that user's preferences and personal context. Never copy personal facts into global memory for convenience.
 
-Use short descriptive names made of letters, digits, underscores, or hyphens, and `.md` files. There is no fixed topic taxonomy. `memoryMutate` creates missing topic directories with private permissions (0700) and writes private files (0600). Search before writing, read an existing file before editing, and update the existing fact instead of adding duplicates. Preserve unrelated content.
+Use short descriptive names made of letters, digits, underscores, or hyphens, and `.md` files. There is no fixed topic taxonomy. `memory_mutate` creates missing topic directories with private permissions (0700) and writes private files (0600). Search before writing, read an existing file before editing, and update the existing fact instead of adding duplicates. Preserve unrelated content.
 
-Pass a root-relative `path`, the exact unique `oldText` read from the file, and its replacement `newText` to `memoryMutate`. Use a small fact-sized match, not a full-file rewrite. Use empty `oldText` only to create a missing file; creation fails if it already exists. To forget, replace the exact requested fact with empty `newText`. The tool deletes a file only when the resulting content is empty. If an edit conflicts, reread and merge rather than overwriting another bot's changes. Never retry with invented old text or re-add a forgotten fact from an old in-context copy.
+Pass a root-relative `path`, the exact unique `oldText` read from the file, and its replacement `newText` to `memory_mutate`. Use a small fact-sized match, not a full-file rewrite. Use empty `oldText` only to create a missing file; creation fails if it already exists. To forget, replace the exact requested fact with empty `newText`. The tool deletes a file only when the resulting content is empty. If an edit conflicts, reread and merge rather than overwriting another bot's changes. Never retry with invented old text or re-add a forgotten fact from an old in-context copy.
 
 ```json
 {"path":"global/projects/example.md","oldText":"- Review on Monday. Source: project decision, 2026-06-01.","newText":"- Review on Tuesday. Source: project correction, 2026-06-02."}

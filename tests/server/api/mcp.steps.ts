@@ -60,6 +60,7 @@ Then<McpWorld>(
   'MCP discovery exposes these Pi tools with their required and optional arguments:',
   async function (table: DataTable) {
     const { tools } = await this.mcp.rpc<{ tools: Array<Tool> }>('tools/list');
+    for (const { name } of tools) assert.match(name, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
     this.tools = tools;
     const expected = table.hashes();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), expected.map((row) => row.name).sort());
@@ -159,7 +160,7 @@ When<McpWorld>('Pi creates a disabled MCP automation', async function () {
     enabled: false,
   };
   const { automation } = await this.mcp.json<{ automation: Automation }>(
-    'automationCreate',
+    'automation_create',
     fields,
   );
   this.job = {
@@ -172,8 +173,8 @@ When<McpWorld>('Pi creates a disabled MCP automation', async function () {
   assert.deepEqual(automation, this.job);
 });
 
-Then<McpWorld>('automationGet returns that automation for the calling bot', async function () {
-  assert.deepEqual(await this.mcp.json('automationGet', { id: this.job.id }), {
+Then<McpWorld>('automation_get returns that automation for the calling bot', async function () {
+  assert.deepEqual(await this.mcp.json('automation_get', { id: this.job.id }), {
     automation: this.job,
   });
   assert.deepEqual(await this.bed.json(`/api/automations/${this.job.id}`), {
@@ -182,21 +183,21 @@ Then<McpWorld>('automationGet returns that automation for the calling bot', asyn
 });
 
 When<McpWorld>('Pi updates the MCP automation name to {string}', async function (name: string) {
-  const result = await this.mcp.json('automationUpdate', { id: this.job.id, job_name: name });
+  const result = await this.mcp.json('automation_update', { id: this.job.id, job_name: name });
   this.job.job_name = name;
   assert.deepEqual(result, { automation: this.job });
 });
 
-Then<McpWorld>('automationList contains only the edited automation', async function () {
-  assert.deepEqual(await this.mcp.json('automationList'), { automations: [this.job] });
+Then<McpWorld>('automation_list contains only the edited automation', async function () {
+  assert.deepEqual(await this.mcp.json('automation_list'), { automations: [this.job] });
 });
 
 When<McpWorld>('Pi deletes the MCP automation', async function () {
-  assert.match(await this.mcp.call('automationDelete', { id: this.job.id }), /deleted/i);
+  assert.match(await this.mcp.call('automation_delete', { id: this.job.id }), /deleted/i);
 });
 
-Then<McpWorld>('automationList is empty', async function () {
-  assert.deepEqual(await this.mcp.json('automationList'), { automations: [] });
+Then<McpWorld>('automation_list is empty', async function () {
+  assert.deepEqual(await this.mcp.json('automation_list'), { automations: [] });
 });
 
 Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', async function () {
@@ -204,7 +205,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
     id: 8,
     method: 'tools/call',
     params: {
-      name: 'webhookCreate',
+      name: 'webhook_create',
       arguments: { name: 'Intake', instructions: 'Inspect incoming events.' },
     },
   };
@@ -220,7 +221,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
   assert.match(result.content[0].text, /repeated call ID/);
   // A reloaded Pi client can reuse the same numeric request ID for a new call.
   const listing = await this.mcp.post(
-    { id: request.id, method: 'tools/call', params: { name: 'webhookList', arguments: {} } },
+    { id: request.id, method: 'tools/call', params: { name: 'webhook_list', arguments: {} } },
     { 'x-matato-pi-client': 'dc56e7bc-eab8-4af7-a656-f8252b990a74' },
   );
   assert.equal(listing.status, 200);
@@ -231,7 +232,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
   assert.equal(webhooks.length, 1);
   assert.equal(webhooks[0].name, 'Intake');
   assert.ok(!('token' in webhooks[0]));
-  await this.mcp.call('webhookDelete', { id: webhooks[0].id });
+  await this.mcp.call('webhook_delete', { id: webhooks[0].id });
 });
 
 Then<McpWorld>(
@@ -241,7 +242,7 @@ Then<McpWorld>(
     await rename(root, root + '-offline');
     const args = { path: 'global/notes.md', oldText: '', newText: 'private memory contents' };
     const result = await this.mcp.rpc<ToolResult>('tools/call', {
-      name: 'memoryMutate',
+      name: 'memory_mutate',
       arguments: args,
     });
     assert.equal(result.isError, true);
@@ -251,7 +252,7 @@ Then<McpWorld>(
     );
     assert.ok(
       logs.some(
-        ({ level, message }) => level === 'error' && message === 'MCP tool failed: memoryMutate',
+        ({ level, message }) => level === 'error' && message === 'MCP tool failed: memory_mutate',
       ),
     );
     const output = JSON.stringify({ result, logs });
@@ -263,10 +264,10 @@ Then<McpWorld>(
 
 Then<McpWorld>('MCP rejects unsafe arguments before dispatch', async function () {
   for (const [name, args] of [
-    ['getSecret', { key: true }],
-    ['channelAction', { action: 'send' }],
+    ['get_secret', { key: true }],
+    ['channel_action', { action: 'send' }],
     ['browser_click', { target: 'item', selector: 'body' }],
-    ['memoryMutate', { path: 'bots/other/a.md', oldText: '', newText: 'text' }],
+    ['memory_mutate', { path: 'bots/other/a.md', oldText: '', newText: 'text' }],
     ['not_a_tool', {}],
   ] as const) {
     const result = await this.mcp.rpc<ToolResult>('tools/call', { name, arguments: args });
@@ -283,7 +284,7 @@ async function denied({ mcp }: McpWorld, status: number, headers: Record<string,
 Then<McpWorld>('MCP rejects automation creation with a forged agent ID', async function () {
   const other = await createConversation(this.bed, { name: 'Other owner' });
   const result = await this.mcp.rpc<ToolResult>('tools/call', {
-    name: 'automationCreate',
+    name: 'automation_create',
     arguments: {
       job_name: 'Forged reminder',
       schedule: '0 9 * * *',

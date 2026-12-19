@@ -35,9 +35,9 @@ Scheduled replies go to the configured target, not the Discord thread that reque
 Do not add an explicit send for the same reply.
 
 For an authorized explicit send, use [channel tools](../src/server/mcp/channelTools.ts)
-to discover destinations with `messageDestinations` or `channelStatus`.
+to discover destinations with `message_destinations` or `channel_status`.
 Confirm the connection, channel and optional guild or thread. Never guess IDs.
-A `messageSend` receipt means the server accepted the request. Check `messageStatus`
+A `message_send` receipt means the server accepted the request. Check `message_status`
 with its ID before considering another send. A fresh call can duplicate delivery.
 
 [Documentation](index.md)

@@ -7,11 +7,11 @@ Feature: Native MCP tools for a Pi session
     When Pi initializes MCP protocol "2025-11-25" and sends initialized
     Then MCP discovery exposes these Pi tools with their required and optional arguments:
       | name                    | required                     | optional                                                                            |
-      | automationList          |                              |                                                                                     |
-      | automationCreate        | job_name schedule user_prompt | enabled can_overlap                                                                 |
-      | automationGet           | id                           |                                                                                     |
-      | automationUpdate        | id                           | job_name schedule user_prompt enabled can_overlap                                    |
-      | automationDelete        | id                           |                                                                                     |
+     | automation_list          |                              |                                                                                     |
+     | automation_create        | job_name schedule user_prompt | enabled can_overlap                                                                 |
+     | automation_get           | id                           |                                                                                     |
+     | automation_update        | id                           | job_name schedule user_prompt enabled can_overlap                                    |
+     | automation_delete        | id                           |                                                                                     |
       | list_bots               |                              |                                                                                     |
       | create_bot              | name                         | role instructions model thinking_level avatar_ref bot_group_id is_main                                               |
       | update_bot              |                              | bot_id name role instructions avatar_ref model thinking_level bot_group_id is_main                       |
@@ -26,13 +26,13 @@ Feature: Native MCP tools for a Pi session
       | browser_type            | target text                  | submit                                                                              |
       | browser_press_key       | key                          |                                                                                     |
       | browser_tabs            | action                       | index                                                                               |
-      | channelStatus           |                              | id                                                                                  |
-      | channelAction           | action                       | text external_message_key member_id role_id name query limit before                  |
-      | messageDestinations     |                              |                                                                                     |
-      | messageSend             | destination text             |                                                                                     |
-      | messageStatus           | id                           |                                                                                     |
-      | memoryMutate            | path oldText newText         |                                                                                     |
-      | getSecret               | key                          |                                                                                     |
+     | channel_status           |                              | id                                                                                  |
+     | channel_action           | action                       | text external_message_key member_id role_id name query limit before                  |
+     | message_destinations     |                              |                                                                                     |
+     | message_send             | destination text             |                                                                                     |
+     | message_status           | id                           |                                                                                     |
+     | memory_mutate            | path oldText newText         |                                                                                     |
+     | get_secret               | key                          |                                                                                     |
       | decide                  | question options             |                                                                                     |
       | pdf_text                | input                        | pages                                                                               |
       | pdf_merge               | inputs output                |                                                                                     |
@@ -43,11 +43,11 @@ Feature: Native MCP tools for a Pi session
       | pdf_fill                | input output fields          |                                                                                     |
       | pdf_encrypt             | input output passwordFile    |                                                                                     |
       | pdf_decrypt             | input output passwordFile    |                                                                                     |
-      | webhookList             |                              |                                                                                     |
-      | webhookCreate           | name instructions            | enabled                                                                             |
-      | webhookUpdate           | id                           | name instructions enabled                                                           |
-      | webhookDelete           | id                           |                                                                                     |
-      | webhookRotate           | id                           |                                                                                     |
+     | webhook_list             |                              |                                                                                     |
+     | webhook_create           | name instructions            | enabled                                                                             |
+     | webhook_update           | id                           | name instructions enabled                                                           |
+     | webhook_delete           | id                           |                                                                                     |
+     | webhook_rotate           | id                           |                                                                                     |
     And the Pi MCP extension automatically registers the discovered tools and can list bots
 
   Scenario: Rename a bot by the ID returned by MCP
@@ -57,11 +57,11 @@ Feature: Native MCP tools for a Pi session
 
   Scenario: Manage an automation for the authenticated bot
     When Pi creates a disabled MCP automation
-    Then automationGet returns that automation for the calling bot
+    Then automation_get returns that automation for the calling bot
     When Pi updates the MCP automation name to "Morning trip reminder"
-    Then automationList contains only the edited automation
+    Then automation_list contains only the edited automation
     When Pi deletes the MCP automation
-    Then automationList is empty
+    Then automation_list is empty
 
   Scenario: A lost response does not cause a second webhook
     Then Pi cannot replay a webhook creation after losing its response

@@ -42,9 +42,9 @@ Check whether the recipient [forwards replies](channels.md) before sharing priva
   See [PDF tools](pdf-tools.md) for output and password rules.
 - Use [memory](../pi-package/skills/memory/SKILL.md) for durable facts, not credentials.
   Keep personal preferences under a trusted platform user ID, bot procedures under the bot ID
-  and only non-sensitive shared facts in global memory. Agents must use `memoryMutate`
+  and only non-sensitive shared facts in global memory. Agents must use `memory_mutate`
   for changes. It requires Linux `flock`. Never bypass a failed lock with a direct write.
-- Use **Settings → Secrets** for named values. The [getSecret tool](../src/server/mcp/catalog.ts)
+- Use **Settings → Secrets** for named values. The [get_secret tool](../src/server/mcp/catalog.ts)
   returns plaintext to the model and can leave it in transcripts. Do not use it to test
   storage or fetch credentials without authorization. Never echo secret values.
 
