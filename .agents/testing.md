@@ -209,26 +209,23 @@ shared Pi runner for owner-scoped management. Database-upgrade tests remain excl
 ## Channels
 
 Use `test` from `support/channels/fixtures.ts` with `{ channelBed: bed, expect }`.
-The channel bed adds local Telegram HTTP and Discord HTTP/WebSocket simulators to
-the same CLI bed. The production adapters, workers, services, SQLite, and transcript
-code stay real. A child-only preload redirects external provider transports and
-replaces the OS credential endpoint with an isolated, file-backed test store.
-Unsimulated HTTP, HTTPS, DNS, and gateway traffic is blocked.
+The channel bed adds a local Telegram HTTP simulator to the same CLI bed. The
+production adapter, workers, services, SQLite, and transcript code stay real.
+A child-only preload redirects Telegram requests and replaces the OS credential
+endpoint with an isolated, file-backed test store. It blocks unsimulated network access.
 
-`connectIntegration` configures connections through HTTP and accepts token/sender
-overrides. `telegramUpdate` and `discordMessage` create provider payloads with
-defaults and overrides. `receiveMessage` sends a direct-message event after the
-gateway authenticates. `outgoingMessages` reads requests seen by the simulator.
+`connectIntegration` configures Telegram through HTTP. `telegramUpdate` creates
+provider payloads with defaults and overrides. `receiveMessage` queues a message
+for polling. `outgoingMessages` reads requests seen by the simulator.
 Use `provider.replyOnce` for rate limits, failed sends, and malformed receipts.
 Use production timers and bounded polling, not fixed sleeps or manual worker ticks.
-`provider.holdNext` controls an actual pending HTTP send. Gateway controls expose
-transport loss, requested reconnects, dropped heartbeat ACKs, and terminal close codes.
+`provider.holdNext` controls an actual pending HTTP send.
 
 Channels are text-only. Telegram captions remain text messages; attachments are ignored.
 
 Channel cases can run concurrently because each bed owns its storage and simulator.
 Always use the test context's `expect` in concurrent tests, not global `expect`.
-Place provider scenarios in `tests/channel/telegram/` or `tests/channel/discord/`,
+Place provider scenarios in `tests/channel/telegram/`,
 delivery scenarios in `tests/channel/delivery/`, and HTTP contracts in `tests/server/api/`.
 
 ## Pi extension tests
