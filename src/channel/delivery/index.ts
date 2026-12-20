@@ -64,7 +64,7 @@ class DeliveryRunner implements DeliveryWorker {
   }
 
   /**
-   * Marks interrupted sends uncertain without replaying conversation work.
+   * Marks interrupted sends uncertain without replaying them.
    * @throws {Error} If sends are active or persistence fails.
    */
   recover(): void {
@@ -95,7 +95,7 @@ class DeliveryRunner implements DeliveryWorker {
 
       return undefined;
     }
-    if (!supportedDelivery(delivery, connection)) {
+    if (!supportedDelivery(delivery)) {
       this.terminate(delivery, 'rejected', 'unsupported_delivery');
 
       return undefined;
@@ -256,7 +256,7 @@ class DeliveryRunner implements DeliveryWorker {
   }
 
   private dispatch(delivery: Delivery): void {
-    if (delivery.purpose === 'conversation' || this.active.has(delivery.id)) return;
+    if (this.active.has(delivery.id)) return;
 
     const connection = this.eligible(delivery);
 

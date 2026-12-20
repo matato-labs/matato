@@ -27,7 +27,6 @@ import {
   type ChannelProvider,
   type Provider,
 } from '../channel/index.ts';
-import { DiscordProvider } from '../channel/discord/index.ts';
 import { TelegramProvider } from '../channel/telegram/index.ts';
 import { openDatabase, type AppDatabase } from '../storage/database.ts';
 import type { QueryObserver } from '../storage/queryMetrics.ts';
@@ -188,13 +187,13 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     onWorkerError: onError,
   });
 
-  const providers = options.providers ?? runtimeProviders(repositories.channels, onError);
+  const providers = options.providers ?? runtimeProviders(onError);
   const channelService = createChannels({
     repository: repositories.channels,
     sessions: channelSessions(sessions),
     secrets: channelSecrets(settings),
     providers,
-    provisionBot: (provider) => provisionChannelBot(agents, provider),
+    provisionBot: () => provisionChannelBot(agents),
     onError,
   });
   channels = channelService;
@@ -280,25 +279,8 @@ function runtimeBrowser(
   return { browser, pi: withBrowserRuntime(rawPi, browser, options.onError) };
 }
 
-function runtimeProviders(
-  repository: ReturnType<typeof createRepositories>['channels'],
-  onError: RuntimeOptions['onError'],
-): Record<Provider, ChannelProvider> {
+function runtimeProviders(onError: RuntimeOptions['onError']): Record<Provider, ChannelProvider> {
   return {
-    discord: new DiscordProvider({
-      fetch,
-      socket: (url) => new WebSocket(url),
-      findThread: (connectionId, guildKey, threadKey) =>
-        repository
-          .listBindings(connectionId)
-          .find(
-            (binding) =>
-              binding.state === 'active' &&
-              binding.guild_key === guildKey &&
-              binding.thread_key === threadKey,
-          ),
-      onError: (code) => onError(new Error(code)),
-    }),
     telegram: new TelegramProvider({ fetch, onError: (code) => onError(new Error(code)) }),
   };
 }

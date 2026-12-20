@@ -1,9 +1,7 @@
 import { Type } from 'typebox';
-import { Value } from 'typebox/value';
 
-import { actionBody, actionFields } from '../api/schema.ts';
 import { apiResult } from './result.ts';
-import { message, type McpTool } from './types.ts';
+import type { McpTool } from './types.ts';
 
 const statusSchema = Type.Object(
   {
@@ -13,27 +11,10 @@ const statusSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-const messageId = Type.String({ pattern: '^[0-9]{1,20}$' });
-const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 50 }));
-// Pi providers need a flat root object. Use the API's variants to check field combinations.
-const actionVariants = Type.Unsafe(actionBody);
 const actionSchema = Type.Object(
   {
-    action: Type.Enum(Object.keys(actionFields)),
-    text: Type.Optional(
-      Type.String({
-        minLength: 1,
-        maxLength: 4000,
-        description: 'Required for send or edit (edit: at most 2000 characters).',
-      }),
-    ),
-    external_message_key: Type.Optional(messageId),
-    member_id: Type.Optional(messageId),
-    role_id: Type.Optional(messageId),
-    name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
-    query: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
-    limit,
-    before: Type.Optional(messageId),
+    action: Type.Literal('send'),
+    text: Type.String({ minLength: 1, maxLength: 4000 }),
   },
   { additionalProperties: false },
 );
@@ -78,21 +59,13 @@ export const channelTools: Array<McpTool> = [
     name: 'channel_action',
     label: 'Channel action',
     description:
-      "Native platform actions only in this session's exact host-derived binding. Check channel_status for configured action names first. send/edit require text; edit/pin/unpin/delete_message/create_thread require external_message_key; create_thread also requires name; member_info requires member_id; search_members requires query; add_role/remove_role require member_id and role_id. Omit fields unrelated to the selected action. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
+      "Send text to this session's bound Telegram chat. Check channel_status for the binding first. A receipt confirms acceptance, not delivery. Check channel_status with the receipt ID before retrying.",
     parameters: actionSchema,
-    execute: async (args, ctx) => {
-      if (
-        !Value.Check(actionVariants, args) ||
-        (args.action === 'edit' &&
-          typeof args.text === 'string' &&
-          Array.from(args.text).length > 2000)
-      )
-        return message('Invalid channel action parameters.', true);
-      return apiResult(ctx, 'POST', 'internal/channel-actions', {
+    execute: (args, ctx) =>
+      apiResult(ctx, 'POST', 'internal/channel-actions', {
         ...args,
         request_key: ctx.requestId,
-      });
-    },
+      }),
   },
   {
     name: 'message_destinations',

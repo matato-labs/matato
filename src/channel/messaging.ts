@@ -13,7 +13,7 @@ import type {
 
 import type { ChannelEvent } from './eventTypes.ts';
 
-import type { Connection, Provider } from './connectionTypes.ts';
+import type { Connection } from './connectionTypes.ts';
 
 import type { Delivery } from './delivery/records.ts';
 
@@ -38,8 +38,7 @@ function turnKey(turn: CompletedChannelTurn) {
 
 export type ChannelAction =
   | { action: 'status' }
-  | { action: 'send'; text: string; request_key?: string; destination?: string }
-  | { action: string };
+  | { action: 'send'; text: string; request_key?: string; destination?: string };
 
 function routeFrom(destination: Destination): Route {
   return {
@@ -67,18 +66,6 @@ function validateDestination(destination: Destination) {
     !Object.values(routeFrom(destination)).every((value) => validBytes(value, 200))
   )
     throw new ChannelError('invalid_message');
-}
-
-function reactionOperations(provider: Provider, phase: 'start' | 'success' | 'failure') {
-  const emoji = { start: '👀', success: '👍', failure: '👎' }[phase];
-
-  if (provider === 'telegram') return [{ operation: 'reaction_set', emoji }];
-  if (phase === 'start') return [{ operation: 'reaction_add', emoji }];
-
-  return [
-    { operation: 'reaction_remove', emoji: '👀' },
-    { operation: 'reaction_add', emoji },
-  ];
 }
 
 export class ChannelMessaging {
@@ -342,25 +329,19 @@ export class ChannelMessaging {
     const binding = this.ports.authority.bindingFor(event)!;
     const connection = this.repo.getConnection(event.connection_id)!;
 
-    for (const operation of reactionOperations(connection.provider, phase)) {
-      const key = `reaction:${event.id}:${phase}:${operation.operation}`;
+    const key = `reaction:${event.id}:${phase}:reaction_set`;
+    const duplicate = this.repo
+      .listDeliveries()
+      .some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id);
+    if (duplicate) return;
 
-      if (
-        this.repo
-          .listDeliveries()
-          .some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id)
-      )
-        continue;
-
-      const route = event.payload.conversation_start ? { ...binding, thread_key: '' } : binding;
-
-      this.repo.insertDelivery(
-        buildDelivery({ key, purpose: 'lifecycle' }, connection, route, [
-          operation.operation,
-          { emoji: operation.emoji, external_message_key: event.payload.external_message_key },
-        ]),
-      );
-    }
+    const emoji = { start: '👀', success: '👍', failure: '👎' }[phase];
+    this.repo.insertDelivery(
+      buildDelivery({ key, purpose: 'lifecycle' }, connection, binding, [
+        'reaction_set',
+        { emoji, external_message_key: event.payload.external_message_key },
+      ]),
+    );
   }
 
   /**
@@ -508,24 +489,17 @@ export class ChannelMessaging {
 
     if (action.action === 'status') return this.status(binding, connection);
 
-    const send = action as {
-      action: 'send';
-      text: string;
-      request_key?: string;
-      destination?: string;
-    };
-
-    if (send.destination !== undefined && send.destination !== binding.channel_key)
+    if (action.destination !== undefined && action.destination !== binding.channel_key)
       throw new ChannelError('forbidden_or_stale');
 
     const delivery = await this.enqueue(
       {
-        key: `action:${context.session_id}:${send.request_key ?? randomUUID()}`,
+        key: `action:${context.session_id}:${action.request_key ?? randomUUID()}`,
         purpose: 'action',
         expected_binding_epoch: binding.epoch,
       },
       binding.id,
-      send.text,
+      action.text,
     );
 
     return { id: delivery.id, state: delivery.state };

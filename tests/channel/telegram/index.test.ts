@@ -25,8 +25,8 @@ test.concurrent('Telegram messages stream to the UI, reply once, and resume with
 
   const answer = await events.waitFor((frame) => containsReply(frame, 'Visit Museum Island.'));
   expect(answer.type).toBe('change');
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
-  expect(outgoingMessages(bed, 'telegram')[0].body).toEqual({
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
+  expect(outgoingMessages(bed)[0].body).toEqual({
     chat_id: '42',
     text: 'Visit Museum Island.',
   });
@@ -51,8 +51,8 @@ test.concurrent('Telegram messages stream to the UI, reply once, and resume with
   bed.pi.configure({ turns: [{ text: 'Walk in Tiergarten.' }] });
   bed.provider.telegram.push(telegramUpdate(2, { text: 'What else?' }));
 
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(2);
-  expect(outgoingMessages(bed, 'telegram')[1].body.text).toBe('Walk in Tiergarten.');
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
+  expect(outgoingMessages(bed)[1].body.text).toBe('Walk in Tiergarten.');
   expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   expect(
     bed.provider.requests
@@ -87,12 +87,12 @@ test.concurrent.for(['running', 'restarting'])(
     bed.provider.telegram.push(telegramUpdate());
     await expect.poll(reads, { timeout: 5000 }).toBeGreaterThan(attempts);
     expect(polls()).toBe(paused);
-    expect(outgoingMessages(bed, 'telegram')).toHaveLength(0);
+    expect(outgoingMessages(bed)).toHaveLength(0);
 
     failKeyring(bed);
 
-    await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 6000 }).toHaveLength(1);
-    expect(outgoingMessages(bed, 'telegram')[0].body.text).toBe('Back online.');
+    await expect.poll(() => outgoingMessages(bed), { timeout: 6000 }).toHaveLength(1);
+    expect(outgoingMessages(bed)[0].body.text).toBe('Back online.');
   },
 );
 
@@ -152,8 +152,8 @@ test.concurrent('Telegram ignores unauthorized, malformed, edited, and attachmen
   await expect
     .poll(() => bed.pi.commands().filter((command) => command.type === 'prompt'), { timeout: 5000 })
     .toHaveLength(1);
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
-  expect(outgoingMessages(bed, 'telegram')[0].body.text).toBe('Authorized reply.');
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
+  expect(outgoingMessages(bed)[0].body.text).toBe('Authorized reply.');
   const prompts = bed.pi.commands().filter((command) => command.type === 'prompt');
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toMatchObject({
@@ -177,8 +177,8 @@ test.concurrent('Telegram forum replies preserve the topic and mark the audience
     }),
   );
 
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
-  expect(outgoingMessages(bed, 'telegram')[0].body).toEqual({
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
+  expect(outgoingMessages(bed)[0].body).toEqual({
     chat_id: '-100',
     message_thread_id: '7',
     text: 'A reply for this topic.',
@@ -207,9 +207,9 @@ test.concurrent('Telegram controls acknowledge callbacks without Pi and stop an 
     },
   });
 
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(2);
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
   expect(
-    outgoingMessages(bed, 'telegram')
+    outgoingMessages(bed)
       .map((request) => request.body.text)
       .join('\n'),
   ).toContain('Route ');
@@ -227,7 +227,7 @@ test.concurrent('Telegram controls acknowledge callbacks without Pi and stop an 
   await expect
     .poll(
       () =>
-        outgoingMessages(bed, 'telegram')
+        outgoingMessages(bed)
           .map((request) => request.body.text)
           .join('\n'),
       { timeout: 5000 },

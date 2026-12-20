@@ -9,7 +9,7 @@ Matato Pi runs local Pi bots, conversations and scheduled tasks in Electron or a
 - [Talk to a bot and control playback](liveVoice.md).
 - [Read, edit and protect PDFs](pdf-tools.md).
 - [Schedule work or accept webhook events](automations.md).
-- [Connect Telegram or Discord and check delivery](channels.md).
+- [Connect Telegram and check delivery](channels.md).
 - [Run a private backend and locate its data](desktopRunbook.md).
 - [Diagnose startup, connection and task failures](troubleshooting.md).
 

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Provider, Snapshot } from '../../src/shared/apiTypes.ts';
+import type { Snapshot } from '../../src/shared/apiTypes.ts';
 import {
   connectIntegration,
   conversationFor,
@@ -11,16 +11,14 @@ import {
   test,
 } from '../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
-
 test.concurrent('recovery cancels legacy preparation, ignores prepared input, and preserves history and files', async ({
   channelBed: bed,
   expect,
 }) => {
   bed.pi.configure({ turns: [{ text: 'A completed reply.' }] });
   const connection = await connectIntegration(bed);
-  await receiveMessage(bed, 'telegram');
-  await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(1);
+  receiveMessage(bed);
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
 
   const data = join(bed.environment.HOME!, '.config', 'matato-pi-dev');
   const database = new Database(join(data, 'matato-pi.sqlite3'));
@@ -64,7 +62,7 @@ test.concurrent('recovery cancels legacy preparation, ignores prepared input, an
     bed.pi.configure({ turns: [{ text: 'Text still works.' }] });
     await bed.restart();
 
-    await expect.poll(() => outgoingMessages(bed, 'telegram'), { timeout: 5000 }).toHaveLength(2);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
     expect(history.get(connection.id)).toEqual(completed);
     const rows = database
       .prepare<[number], { state: string; prepared_input: string; media_artifacts: string }>(
@@ -92,10 +90,10 @@ test.concurrent('recovery cancels legacy preparation, ignores prepared input, an
   }
 }, 15_000);
 
-test.concurrent.for(providers)(
-  '%s disconnect revokes an in-flight reply before the same route reconnects',
+test.concurrent(
+  'Telegram disconnect revokes an in-flight reply before the same route reconnects',
   { timeout: 15_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     bed.pi.configure({
       turns: [
         {
@@ -108,10 +106,10 @@ test.concurrent.for(providers)(
         { text: 'This reply belongs to the new connection.' },
       ],
     });
-    const connection = await connectIntegration(bed, provider);
+    const connection = await connectIntegration(bed);
     const session = await conversationFor(bed, connection);
     const path = `/api/ui/sessions/${session.id}`;
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
     await expect
       .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.dialog, {
         timeout: 5000,
@@ -133,17 +131,16 @@ test.concurrent.for(providers)(
         timeout: 5000,
       })
       .toBe('settled');
-    const reconnected = await connectIntegration(bed, provider);
+    const reconnected = await connectIntegration(bed);
     expect(reconnected.id).toBe(connection.id);
     expect(reconnected.epoch).toBeGreaterThan(connection.epoch);
-    await receiveMessage(bed, provider, { id: 2 });
+    receiveMessage(bed, { id: 2 });
 
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(1);
-    expect(outgoingMessages(bed, provider)[0].body).toMatchObject(
-      provider === 'telegram'
-        ? { chat_id: '42', text: 'This reply belongs to the new connection.' }
-        : { content: 'This reply belongs to the new connection.' },
-    );
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
+    expect(outgoingMessages(bed)[0].body).toMatchObject({
+      chat_id: '42',
+      text: 'This reply belongs to the new connection.',
+    });
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   },
 );

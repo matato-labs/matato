@@ -1,7 +1,5 @@
 import type { ChannelAuthority, Connections } from './authority.ts';
 
-import { createConversationWorker } from './conversations.ts';
-
 import { createDeliveryWorker } from './delivery/index.ts';
 
 import { createAdmissionWorker } from './ingress/admission.ts';
@@ -21,7 +19,6 @@ import type { ProviderDeliveryRequest, ProviderResult } from './providerTypes.ts
 export class ChannelRuntime {
   private readonly credentials = new Map<number, number>();
   private readonly delivery;
-  private readonly conversations;
   private readonly admission;
   private timer: ReturnType<typeof setInterval> | undefined;
   private starting: Promise<void> | undefined;
@@ -31,7 +28,7 @@ export class ChannelRuntime {
   private scanning = false;
 
   /**
-   * Wires admission, conversation and delivery workers for one owner.
+   * Wires admission and delivery workers for one owner.
    * @param ports - Dependencies and shared domain services.
    */
   constructor(
@@ -59,12 +56,6 @@ export class ChannelRuntime {
       now: deps.now,
       onError: deps.onError,
     });
-    this.conversations = createConversationWorker({
-      repository: deps.repository,
-      authorize: (delivery) => authority.authorizeDelivery(delivery),
-      ensure: (request) => this.dispatch(request),
-      now: deps.now,
-    });
     this.admission = createAdmissionWorker({
       repository: deps.repository,
       sessions: deps.sessions,
@@ -88,14 +79,6 @@ export class ChannelRuntime {
 
     const provider = this.ports.dependencies.providers[connection.provider];
 
-    if (delivery.purpose === 'conversation')
-      return (
-        provider.ensureConversation?.(request) ?? {
-          state: 'rejected',
-          error: 'thread_transport_unavailable',
-        }
-      );
-
     return provider.send?.(request) ?? { state: 'rejected', error: 'provider_unavailable' };
   }
 
@@ -105,7 +88,6 @@ export class ChannelRuntime {
    */
   revoke(connection: Connection) {
     this.credentials.delete(connection.id);
-    this.conversations.revoke(connection.id);
 
     for (const delivery of this.repo.listDeliveries(['awaiting_result', 'awaiting_continuation']))
       if (
@@ -171,7 +153,7 @@ export class ChannelRuntime {
     if (this.stopped) return;
     await this.preflight();
     await this.ports.messaging.refreshTurns();
-    await Promise.all([this.conversations.tick(), this.admission.tick(), this.delivery.tick()]);
+    await Promise.all([this.admission.tick(), this.delivery.tick()]);
   }
 
   private async scan() {
@@ -182,7 +164,6 @@ export class ChannelRuntime {
       await this.preflight();
       await this.ports.messaging.refreshTurns();
       // Worker pools own in-flight requests. A stalled send must not hold the next admission scan.
-      void this.conversations.tick().catch(() => this.report('channel_thread_failed'));
       void this.admission.tick().catch(() => this.report('channel_admission_failed'));
     } finally {
       this.scanning = false;
@@ -202,7 +183,6 @@ export class ChannelRuntime {
       if (event.interaction_ack_state === 'sending')
         this.repo.updateEvent(event.id, { interaction_ack_state: 'uncertain' });
 
-    this.conversations.recover();
     await this.admission.recover();
     this.delivery.recover();
     await this.ports.messaging.refreshTurns();
@@ -278,11 +258,7 @@ export class ChannelRuntime {
     await this.starting?.catch(() => {});
     clearInterval(this.timer);
 
-    const results = await Promise.allSettled([
-      this.admission.stop(),
-      this.conversations.stop(),
-      this.delivery.stop(),
-    ]);
+    const results = await Promise.allSettled([this.admission.stop(), this.delivery.stop()]);
 
     if (results.some((result) => result.status === 'rejected'))
       throw new Error('channel_worker_stop_unconfirmed');
@@ -297,7 +273,6 @@ export class ChannelRuntime {
   async drainCancelled(scope: { eventIds: Array<number>; deliveryIds: Array<number> }) {
     await Promise.all([
       this.admission.cancel(scope.eventIds),
-      this.conversations.cancel(scope.deliveryIds),
       this.delivery.cancel(scope.deliveryIds),
     ]);
   }
@@ -309,8 +284,6 @@ export class ChannelRuntime {
    */
   async flush() {
     await this.tick();
-    await this.admission.flush();
-    await this.conversations.tick();
     await this.admission.flush();
     await this.preflight();
     await this.delivery.tick();

@@ -133,24 +133,6 @@ export class ChannelAuthority {
   }
 
   /**
-   * Validates a delivery before and after reading its pinned credential.
-   * @param delivery - Persisted delivery to authorize.
-   * @returns Fresh credentials, deferred for an outage, or null for a revoked route.
-   */
-  async authorizeDelivery(delivery: Delivery) {
-    const connection = this.deliveryCurrent(delivery);
-
-    if (!connection) return null;
-
-    const token = await this.ports.connections.token(connection);
-    const current = this.deliveryCurrent(delivery);
-
-    if (!current) return null;
-
-    return token ? { connection: current, token } : ('deferred' as const);
-  }
-
-  /**
    * Resolves an action route for the current session and turn.
    * @param context - Caller session identity and runtime generation.
    * @returns Authorized binding and owning connection.

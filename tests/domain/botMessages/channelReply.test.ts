@@ -1,4 +1,3 @@
-import type { Provider } from '../../../src/shared/apiTypes.ts';
 import { createConversation } from '../../support/fixtures.ts';
 import {
   botMessage,
@@ -16,13 +15,11 @@ import {
   test,
 } from '../../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
-
-test.concurrent.for(providers)(
-  '%s delegated results return to the original route after another conversation uses the bot',
+test.concurrent(
+  'Telegram delegated results return to the original route after another conversation uses the bot',
   { timeout: 20_000 },
-  async (provider, { channelBed: bed, expect }) => {
-    const connection = await connectIntegration(bed, provider);
+  async ({ channelBed: bed, expect }) => {
+    const connection = await connectIntegration(bed);
     const source = await conversationFor(bed, connection);
     const recipient = await createConversation(bed, { name: 'Museum researcher' });
     bed.pi.configure({
@@ -37,30 +34,28 @@ test.concurrent.for(providers)(
         [recipient.session.id]: { turns: [holdForConfirmation('Museum opening hours checked.')] },
       },
     });
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
     await expect
       .poll(async () => (await snapshot(bed, recipient.session.id)).view.dialog, { timeout: 5000 })
       .toMatchObject({ id: 'hold' });
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(1);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
 
-    if (provider === 'telegram')
-      bed.provider.telegram.push(
-        telegramUpdate(2, {
-          chat: { id: -100, type: 'supergroup' },
-          text: 'Another conversation needs help.',
-        }),
-      );
-    else await receiveMessage(bed, provider, { id: 2, channelId: '43' });
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(2);
+    bed.provider.telegram.push(
+      telegramUpdate(2, {
+        chat: { id: -100, type: 'supergroup' },
+        text: 'Another conversation needs help.',
+      }),
+    );
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
     await confirmTurn(bed, recipient.session.id);
 
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 7000 }).toHaveLength(3);
-    const replies = outgoingMessages(bed, provider).map((request) => ({
-      route: request.body.chat_id ?? request.path,
-      text: request.body.text ?? request.body.content,
+    await expect.poll(() => outgoingMessages(bed), { timeout: 7000 }).toHaveLength(3);
+    const replies = outgoingMessages(bed).map((request) => ({
+      route: request.body.chat_id,
+      text: request.body.text,
     }));
-    const original = provider === 'telegram' ? '42' : '/channels/42/messages';
-    const other = provider === 'telegram' ? '-100' : '/channels/43/messages';
+    const original = '42';
+    const other = '-100';
     expect(replies).toEqual([
       { route: original, text: 'Working on the original request.' },
       { route: other, text: 'The other request is acknowledged.' },

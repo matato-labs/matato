@@ -6,7 +6,6 @@ import type {
   Agent,
   Automation,
   AutomationInput,
-  Provider,
   SessionPage,
   Snapshot,
   Webhook,
@@ -349,19 +348,17 @@ test.concurrent(
   },
 );
 
-const providers: Array<Provider> = ['telegram', 'discord'];
-
-channelTest.concurrent.for(providers)(
-  '%s bot deletion revokes a held reply and survives restart',
+channelTest.concurrent(
+  'Telegram bot deletion revokes a held reply and survives restart',
   { timeout: 20_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     // Given a connected provider whose incoming message holds an actual Pi turn.
     bed.pi.configure({ turns: [heldTurn] });
-    const connection = await connectIntegration(bed, provider);
+    const connection = await connectIntegration(bed);
     const session = await conversationFor(bed, connection);
     const survivor = await createConversation(bed, { name: 'Unrelated web bot' });
     const path = `/api/ui/sessions/${session.id}`;
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
     await expect
       .poll(async () => (await bed.json<Snapshot>(`${path}/snapshot`)).view.dialog, {
         timeout: 7000,
@@ -374,7 +371,7 @@ channelTest.concurrent.for(providers)(
     expect(before.bindings).toHaveLength(1);
     expect(before.events).toHaveLength(1);
     expect(before.deliveries).toEqual([]);
-    expect(outgoingMessages(bed, provider)).toEqual([]);
+    expect(outgoingMessages(bed)).toEqual([]);
 
     // When the channel bot is deleted before its held reply can complete.
     const response = await bed.request(`/api/ui/agents/${connection.agent_id}`, {
@@ -396,12 +393,8 @@ channelTest.concurrent.for(providers)(
     expect(retained.deliveries).toEqual([]);
     expect(retained.turns).toHaveLength(1);
     expect(retained.turns[0]).toMatchObject({ status: 'cancelled' });
-    if (provider === 'discord')
-      await expect
-        .poll(() => bed.provider.discord.connections.every((item) => !item.active))
-        .toBe(true);
     const providerRequests = bed.provider.requests.length;
-    if (provider === 'telegram') await receiveMessage(bed, provider, { id: 2 });
+    receiveMessage(bed, { id: 2 });
     await expectHidden(bed, connection.agent_id, session.id, expect);
     expect(
       (await bed.json<{ connections: Array<{ id: number }> }>('/api/ui/connections')).connections,
@@ -419,8 +412,7 @@ channelTest.concurrent.for(providers)(
     ).toEqual([]);
     expect(retainedData(bed, connection.agent_id)).toEqual(retained);
     expect(bed.provider.requests).toHaveLength(providerRequests);
-    expect(outgoingMessages(bed, provider)).toEqual([]);
-    expect(bed.provider.discord.connections.every((item) => !item.active)).toBe(true);
+    expect(outgoingMessages(bed)).toEqual([]);
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   },
 );

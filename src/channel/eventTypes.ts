@@ -14,7 +14,6 @@ export interface NormalizedEvent {
   external_message_key?: string;
   text: string;
   cursor?: string;
-  conversation_start?: boolean;
   [key: string]: JsonValue | undefined;
 }
 

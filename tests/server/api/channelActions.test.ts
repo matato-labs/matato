@@ -1,4 +1,3 @@
-import type { Provider } from '../../../src/shared/apiTypes.ts';
 import {
   connectIntegration,
   outgoingMessages,
@@ -6,13 +5,13 @@ import {
   test,
 } from '../../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 
-test.concurrent.for(providers)(
-  '%s tools use the active Pi credential and route, deduplicate sends, and reject forged access',
+test.concurrent(
+  'Telegram tools use the active Pi credential and route, deduplicate sends, and reject forged access',
   { timeout: 15_000 },
-  async (provider, { channelBed: bed, expect }) => {
-    const connection = await connectIntegration(bed, provider);
+  async ({ channelBed: bed, expect }) => {
+    const connection = await connectIntegration(bed);
     const destination = {
       connection_id: connection.id,
       channel_key: '42',
@@ -64,7 +63,7 @@ test.concurrent.for(providers)(
       ],
     });
 
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
 
     await expect
       .poll(() => bed.pi.records().filter((record) => record.type === 'http'), { timeout: 5000 })
@@ -77,10 +76,10 @@ test.concurrent.for(providers)(
     expect(results[1].body).toMatchObject({ destinations: [{ ...destination, provider }] });
     expect(results[3].body).toEqual(results[2].body);
     expect(results[5].body).toEqual(results[4].body);
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(3);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(3);
     expect(
-      outgoingMessages(bed, provider)
-        .map((request) => request.body.text ?? request.body.content)
+      outgoingMessages(bed)
+        .map((request) => request.body.text)
         .sort(),
     ).toEqual(['A progress update.', 'An explicit update.', 'The trip is planned.'].sort());
   },

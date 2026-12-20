@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
 
-import type { Provider } from '../../../src/shared/apiTypes.ts';
 import type { JsonValue } from '../../../src/channel/jsonTypes.ts';
 import {
   connectIntegration,
@@ -15,9 +14,9 @@ test.concurrent('recovery rejects a persisted unsupported operation before trans
   expect,
 }) => {
   bed.pi.configure({ turns: [{ text: 'A completed reply.' }] });
-  const connection = await connectIntegration(bed, 'discord');
-  await receiveMessage(bed, 'discord');
-  await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 5000 }).toHaveLength(1);
+  const connection = await connectIntegration(bed);
+  receiveMessage(bed);
+  await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
   await bed.cli.stop();
   const database = new Database(
     join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
@@ -48,7 +47,7 @@ test.concurrent('recovery rejects a persisted unsupported operation before trans
         state: 'rejected',
         error: 'unsupported_delivery',
       });
-    expect(outgoingMessages(bed, 'discord')).toHaveLength(1);
+    expect(outgoingMessages(bed)).toHaveLength(1);
     const untouched = database
       .prepare<[], { parts: string }>(
         "SELECT parts FROM channel_deliveries WHERE source_key = 'legacy-operation'",
@@ -58,78 +57,67 @@ test.concurrent('recovery rejects a persisted unsupported operation before trans
       { state: 'pending', attempts: 0, history: [] },
     ]);
 
-    await receiveMessage(bed, 'discord', { id: 2 });
-    await expect.poll(() => outgoingMessages(bed, 'discord'), { timeout: 5000 }).toHaveLength(2);
-    expect(outgoingMessages(bed, 'discord')[1].body.content).toBe('Text still works.');
+    receiveMessage(bed, { id: 2 });
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
+    expect(outgoingMessages(bed)[1].body.text).toBe('Text still works.');
   } finally {
     database.close();
   }
 }, 15_000);
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 const failures: Array<{ name: string; status: number }> = [
   { name: 'server failure', status: 500 },
   { name: 'credential rejection', status: 401 },
   { name: 'invalid receipt', status: 200 },
 ];
 
-const cases = providers.flatMap((provider) =>
-  failures.map((failure) => ({ provider, ...failure })),
-);
-
-test.concurrent.for(cases)(
-  '$provider does not replay an ambiguous or rejected reply after $name and restart',
+test.concurrent.for(failures)(
+  'Telegram does not replay an ambiguous or rejected reply after $name and restart',
   { timeout: 15_000 },
-  async ({ provider, status }, { channelBed: bed, expect }) => {
+  async ({ status }, { channelBed: bed, expect }) => {
     bed.pi.configure({ turns: [{ text: 'Do not send this twice.' }] });
-    await connectIntegration(bed, provider);
-    const path = provider === 'telegram' ? '/sendMessage' : '/channels/42/messages';
-    const body: JsonValue =
-      provider === 'telegram' ? { ok: true, result: { message_id: -1 } } : { id: 'not-a-valid-id' };
+    await connectIntegration(bed);
+    const path = '/sendMessage';
+    const body: JsonValue = { ok: true, result: { message_id: -1 } };
     bed.provider.replyOnce(provider, path, { status, body });
 
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
 
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(1);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
     await bed.restart();
     bed.pi.configure({ turns: [{ text: 'Another route still works.' }] });
-    await receiveMessage(bed, provider, { id: 2, channelId: '43' });
+    receiveMessage(bed, { id: 2, channelId: '43' });
 
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(2);
-    const requests = outgoingMessages(bed, provider);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
+    const requests = outgoingMessages(bed);
     expect(requests[0]).toMatchObject({
       path,
-      body: provider === 'telegram' ? { chat_id: '42' } : { content: 'Do not send this twice.' },
+      body: { chat_id: '42' },
     });
     expect(requests[1]).toMatchObject({
-      body:
-        provider === 'telegram'
-          ? { chat_id: '43', text: 'Another route still works.' }
-          : { content: 'Another route still works.' },
+      body: { chat_id: '43', text: 'Another route still works.' },
     });
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   },
 );
 
-test.concurrent.for(providers)(
-  '%s retries a rate-limited reply without rerunning the Pi turn',
+test.concurrent(
+  'Telegram retries a rate-limited reply without rerunning the Pi turn',
   { timeout: 15_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     bed.pi.configure({ turns: [{ text: 'A rate-limited reply.' }] });
-    await connectIntegration(bed, provider);
-    const path = provider === 'telegram' ? '/sendMessage' : '/channels/42/messages';
+    await connectIntegration(bed);
+    const path = '/sendMessage';
     bed.provider.replyOnce(provider, path, {
       status: 429,
-      body:
-        provider === 'telegram'
-          ? { ok: false, parameters: { retry_after: 1 } }
-          : { retry_after: 0.1 },
+      body: { ok: false, parameters: { retry_after: 1 } },
     });
 
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
 
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 7000 }).toHaveLength(2);
-    const [first, retry] = outgoingMessages(bed, provider);
+    await expect.poll(() => outgoingMessages(bed), { timeout: 7000 }).toHaveLength(2);
+    const [first, retry] = outgoingMessages(bed);
     expect(retry).toEqual(first);
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(1);
   },

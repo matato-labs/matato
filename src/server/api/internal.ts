@@ -2,7 +2,7 @@ import { httpOnly } from '../webSocketTransport.ts';
 import type { HttpApp, HttpContext } from '../httpLifecycle.ts';
 import { guard, noStore, validate } from './input.ts';
 
-import type { Destination, SessionContext } from '../../channel/index.ts';
+import type { ChannelAction, Destination, SessionContext } from '../../channel/index.ts';
 import type { AgentInput } from '../../domain/agents/index.ts';
 import { textLength } from '../../domain/settings/index.ts';
 import type { MessageStatusParams, SendMessageParams } from '../../domain/botMessages/index.ts';
@@ -13,18 +13,7 @@ import { registerInternalWebhooks } from './internalWebhooks.ts';
 import { ApiError, numericId } from './errors.ts';
 import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.ts';
 
-type Action = {
-  action: string;
-  text?: string;
-  request_key?: string;
-  member_id?: string;
-  role_id?: string;
-  query?: string;
-  limit?: number;
-  before?: string;
-  external_message_key?: string;
-  name?: string;
-};
+type Action = Extract<ChannelAction, { action: 'send' }>;
 
 function scope(request: HttpContext, services: ApiServices): BridgeScope {
   const credential = services.bridge.scope(request.req.header('authorization'));

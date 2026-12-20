@@ -84,7 +84,13 @@ const liveConnection = (db: Db, id: SQLiteColumn) =>
     db
       .select({ id: connection.id })
       .from(connection)
-      .where(and(eq(connection.id, id), liveAgent(db, connection.agent_id))),
+      .where(
+        and(
+          eq(connection.id, id),
+          eq(connection.provider, 'telegram'),
+          liveAgent(db, connection.agent_id),
+        ),
+      ),
   );
 
 const liveBinding = (db: Db, id: SQLiteColumn) =>
@@ -99,7 +105,11 @@ const liveBinding = (db: Db, id: SQLiteColumn) =>
   );
 
 export const liveChannel = (db: Db) => ({
-  channel_connections: liveAgent(db, channelConnections.agent_id),
+  // Keep retired providers and their work in storage, outside the active runtime.
+  channel_connections: and(
+    eq(channelConnections.provider, 'telegram'),
+    liveAgent(db, channelConnections.agent_id),
+  ),
   channel_bindings: and(
     liveConnection(db, channelBindings.connection_id),
     liveSession(db, channelBindings.session_id),

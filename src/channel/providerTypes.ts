@@ -15,7 +15,7 @@ export interface ProviderSink {
 
   /**
    * Persists the provider cursor after event handling.
-   * @param cursor - Next polling offset or gateway resume state.
+   * @param cursor - Next polling offset.
    */
   updateCursor(cursor: string): void;
 
@@ -79,28 +79,11 @@ export interface ChannelProvider {
   ): Promise<() => void | Promise<void>>;
 
   /**
-   * Resolves provider-specific conversation routing before persistence.
-   * @param connection - Verified connection snapshot.
-   * @param token - Current pinned bot credential.
-   * @param event - Incoming normalized event.
-   * @returns Event with validated routing information.
-   * @throws {ChannelError} If route discovery or validation fails.
-   */
-  prepare?(connection: Connection, token: string, event: NormalizedEvent): Promise<NormalizedEvent>;
-
-  /**
    * Performs one outbound request without internal retries.
    * @param request - Pinned delivery, part, credential and cancellation signal.
    * @returns Provider receipt, rate limit, rejection or uncertain outcome.
    */
   send?(request: ProviderDeliveryRequest): Promise<ProviderResult>;
-
-  /**
-   * Creates or reconciles the exact requested provider conversation.
-   * @param request - Pinned thread request and cancellation signal.
-   * @returns Verified conversation receipt or safe failure outcome.
-   */
-  ensureConversation?(request: ProviderDeliveryRequest): Promise<ProviderResult>;
 
   /**
    * Sends one provider interaction acknowledgment.

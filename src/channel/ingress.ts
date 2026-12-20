@@ -8,8 +8,6 @@ import type { ChannelsRepository } from './types.ts';
 
 import type { Connection, Provider } from './connectionTypes.ts';
 
-import { buildDelivery } from './outbox.ts';
-
 import type { ChannelAuthority } from './authority.ts';
 
 export class ChannelIngress {
@@ -36,34 +34,26 @@ export class ChannelIngress {
 
   private allowed(connection: Connection, epoch: number, event: NormalizedEvent): boolean {
     if (!this.ports.authority.connectionCurrent(connection, epoch)) return false;
-    if (!connection.allowed_sender_ids.includes(event.actor_key)) return false;
-
-    return connection.provider !== 'discord' || event.actor_key !== connection.bot_id;
-  }
-
-  private async authorize(id: number, epoch: number, event: NormalizedEvent): Promise<Connection> {
-    const connection = this.ports.authority.ports.connections.required(id);
-
-    if (!this.allowed(connection, epoch, event)) throw new ChannelError('forbidden_or_stale');
-    if (!(await this.ports.authority.ports.connections.token(connection)))
-      throw new ChannelError('forbidden_or_stale');
-
-    return connection;
+    return connection.allowed_sender_ids.includes(event.actor_key);
   }
 
   /**
-   * Authorizes, prepares and deduplicates an incoming provider event.
+   * Authorizes and deduplicates an incoming provider event.
    * @param id - Owning connection ID.
    * @param epoch - Provider adapter's pinned connection generation.
-   * @param incoming - Normalized event to validate and persist.
+   * @param event - Normalized event to validate and persist.
    * @returns Existing duplicate or newly stored event.
    * @throws {ChannelError} If the route is stale, forbidden or invalid.
    */
-  async receiveEvent(id: number, epoch: number, incoming: NormalizedEvent): Promise<ChannelEvent> {
-    const connection = await this.authorize(id, epoch, incoming);
-    const event = await this.ports.authority.ports.connections.prepare(connection, incoming);
+  async receiveEvent(id: number, epoch: number, event: NormalizedEvent): Promise<ChannelEvent> {
+    const connections = this.ports.authority.ports.connections;
+    const initial = connections.required(id);
+    if (!this.allowed(initial, epoch, event) || !(await connections.token(initial)))
+      throw new ChannelError('forbidden_or_stale');
 
-    await this.authorize(id, epoch, incoming);
+    // The connection may have been revoked while reading the credential.
+    const connection = connections.required(id);
+    if (!this.allowed(connection, epoch, event)) throw new ChannelError('forbidden_or_stale');
 
     if (!event.event_key || !event.actor_key || !event.channel_key)
       throw new ChannelError('invalid_event');
@@ -74,19 +64,12 @@ export class ChannelIngress {
   }
 
   private duplicate(connection: Connection, event: NormalizedEvent): ChannelEvent | undefined {
-    const events = this.repo
+    return this.repo
       .listEvents()
-      .filter((existing) => existing.connection_id === connection.id);
-    const exact = events.find((existing) => existing.event_key === event.event_key);
-
-    if (exact || connection.provider !== 'discord' || event.kind !== 'message') return exact;
-    if (!event.external_message_key) return undefined;
-
-    return events.find(
-      (existing) =>
-        existing.payload.kind === 'message' &&
-        existing.payload.external_message_key === event.external_message_key,
-    );
+      .find(
+        (existing) =>
+          existing.connection_id === connection.id && existing.event_key === event.event_key,
+      );
   }
 
   private persist(connection: Connection, event: NormalizedEvent): ChannelEvent {
@@ -109,34 +92,18 @@ export class ChannelIngress {
       error: null,
     });
 
-    if (event.conversation_start)
-      this.repo.insertDelivery(
-        buildDelivery(
-          { key: `conversation:${saved.id}`, purpose: 'conversation' },
-          connection,
-          { ...binding, thread_key: '' },
-          [
-            'create_thread',
-            {
-              external_message_key: binding.thread_key,
-              name: `Conversation ${binding.thread_key}`,
-            },
-          ],
-        ),
-      );
     if (event.cursor) this.repo.updateConnection(connection.id, { cursor: event.cursor });
 
     return saved;
   }
 
   private resolveBinding(connection: Connection, event: NormalizedEvent) {
-    const shared = connection.provider === 'discord' && event.guild_key && event.thread_key;
     const route = {
       connection_id: connection.id,
       channel_key: event.channel_key,
       guild_key: event.guild_key ?? '',
       thread_key: event.thread_key ?? '',
-      scope_key: shared ? 'thread' : event.actor_key,
+      scope_key: event.actor_key,
     };
     const binding = this.repo
       .listBindings(connection.id)
@@ -241,7 +208,7 @@ export class ChannelIngress {
       .listEvents()
       .find((item) => item.connection_id === connection.id && item.event_key === actor.event_key);
 
-    if (connection.provider !== 'telegram' || !event || event.interaction_ack_state !== null)
+    if (!event || event.interaction_ack_state !== null)
       throw new ChannelError('forbidden_or_unsupported_interaction');
     if (
       event.connection_epoch !== connection.epoch ||

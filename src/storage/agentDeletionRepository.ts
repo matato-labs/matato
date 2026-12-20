@@ -27,17 +27,24 @@ function ownership(db: AppDatabase['db'], id: number) {
       OR ${inArray(botMessages.session_id, sessions)}
     UNION SELECT child.id FROM bot_messages child JOIN owned ON child.parent_id = owned.id
   ) SELECT id FROM owned`;
+  const telegram = db
+    .select({ id: channelConnections.id })
+    .from(channelConnections)
+    .where(eq(channelConnections.provider, 'telegram'));
   const connections = db
     .select({ id: channelConnections.id })
     .from(channelConnections)
-    .where(eq(channelConnections.agent_id, id));
+    .where(and(eq(channelConnections.provider, 'telegram'), eq(channelConnections.agent_id, id)));
   const bindings = db
     .select({ id: channelBindings.id })
     .from(channelBindings)
     .where(
-      or(
-        inArray(channelBindings.connection_id, connections),
-        inArray(channelBindings.session_id, sessions),
+      and(
+        inArray(channelBindings.connection_id, telegram),
+        or(
+          inArray(channelBindings.connection_id, connections),
+          inArray(channelBindings.session_id, sessions),
+        ),
       ),
     );
   const messageTurns = or(
@@ -49,7 +56,31 @@ function ownership(db: AppDatabase['db'], id: number) {
     .from(sessionTurns)
     .where(or(inArray(sessionTurns.session_id, sessions), messageTurns));
 
-  return { sessions, messages, connections, bindings, messageTurns, turns };
+  return { sessions, messages, telegram, connections, bindings, messageTurns, turns };
+}
+
+function channelWork(db: AppDatabase['db'], id: number) {
+  const { bindings, telegram, connections, messages, sessions, turns } = ownership(db, id);
+  const deliveryScope = and(
+    inArray(channelDeliveries.connection_id, telegram),
+    or(
+      inArray(channelDeliveries.connection_id, connections),
+      inArray(channelDeliveries.binding_id, bindings),
+      inArray(channelDeliveries.source_key, sql`(SELECT 'turn:' || id FROM ${turns})`),
+      inArray(channelDeliveries.source_key, sql`(SELECT 'bot-result:' || id FROM (${messages}))`),
+    ),
+  );
+  const eventScope = and(
+    inArray(channelEvents.connection_id, telegram),
+    or(
+      inArray(channelEvents.connection_id, connections),
+      inArray(channelEvents.binding_id, bindings),
+      inArray(channelEvents.admission_session_id, sessions),
+      inArray(channelEvents.turn_id, turns),
+    ),
+  );
+
+  return { bindings, connections, deliveryScope, eventScope };
 }
 
 /** Preserve durable history and files; only cancel work and tombstone its owner. */
@@ -72,19 +103,7 @@ export function createAgentDeletionRepository({ db }: AppDatabase) {
     },
 
     cancelChannelWork(id: number): { deliveryIds: Array<number>; eventIds: Array<number> } {
-      const { bindings, connections, messages, sessions, turns } = ownership(db, id);
-      const deliveryScope = or(
-        inArray(channelDeliveries.connection_id, connections),
-        inArray(channelDeliveries.binding_id, bindings),
-        inArray(channelDeliveries.source_key, sql`(SELECT 'turn:' || id FROM ${turns})`),
-        inArray(channelDeliveries.source_key, sql`(SELECT 'bot-result:' || id FROM (${messages}))`),
-      );
-      const eventScope = or(
-        inArray(channelEvents.connection_id, connections),
-        inArray(channelEvents.binding_id, bindings),
-        inArray(channelEvents.admission_session_id, sessions),
-        inArray(channelEvents.turn_id, turns),
-      );
+      const { bindings, connections, deliveryScope, eventScope } = channelWork(db, id);
 
       return db.transaction(
         (tx) => {
@@ -103,7 +122,7 @@ export function createAgentDeletionRepository({ db }: AppDatabase) {
 
           tx.update(channelConnections)
             .set({ enabled: false })
-            .where(eq(channelConnections.agent_id, id))
+            .where(inArray(channelConnections.id, connections))
             .run();
           tx.update(channelBindings)
             .set({ state: 'retired' })
@@ -135,7 +154,7 @@ export function createAgentDeletionRepository({ db }: AppDatabase) {
     },
 
     tombstone(id: number): void {
-      const { sessions, turns, messages } = ownership(db, id);
+      const { sessions, turns, messages, connections } = ownership(db, id);
 
       db.transaction(
         (tx) => {
@@ -146,7 +165,7 @@ export function createAgentDeletionRepository({ db }: AppDatabase) {
           tx.update(webhooks).set({ enabled: false }).where(eq(webhooks.agent_id, id)).run();
           tx.update(channelConnections)
             .set({ enabled: false, state: 'disconnected' })
-            .where(eq(channelConnections.agent_id, id))
+            .where(inArray(channelConnections.id, connections))
             .run();
           tx.update(sessionTurns)
             .set({ status: 'cancelled', error: 'Bot deleted' })

@@ -4,13 +4,9 @@ import { createServer } from 'node:http';
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { createDiscordGatewaySimulator } from './discordGatewaySimulator.ts';
-
-import { createDiscordSimulator } from './discordSimulator.ts';
-
 import { createProviderControls } from './providerControls.ts';
 
-import { discordToken, telegramToken, unsupportedRoute } from './providerTypes.ts';
+import { telegramToken, unsupportedRoute } from './providerTypes.ts';
 
 import type {
   HttpReply,
@@ -23,10 +19,9 @@ import type {
 
 import { createTelegramSimulator } from './telegramSimulator.ts';
 
-export { telegramToken, discordToken, telegramBotId, discordBotId } from './providerTypes.ts';
+export { telegramToken, telegramBotId } from './providerTypes.ts';
 
 export type {
-  GatewayConnection,
   JsonObject,
   JsonValue,
   ProviderReply,
@@ -43,13 +38,6 @@ interface Route {
 
 function route(request: IncomingMessage): Route | null {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-
-  if (path.startsWith('/discord/'))
-    return {
-      provider: 'discord',
-      path: path.slice('/discord'.length),
-      authorized: request.headers.authorization === `Bot ${discordToken}`,
-    };
 
   const telegram = /^\/telegram\/bot([^/]+)(\/[^/]+)$/.exec(path);
 
@@ -99,7 +87,6 @@ interface ProviderState {
   replies: Array<QueuedReply>;
   controls: ReturnType<typeof createProviderControls>;
   telegram: ReturnType<typeof createTelegramSimulator>;
-  discord: ReturnType<typeof createDiscordSimulator>;
 }
 
 async function handle(
@@ -131,7 +118,7 @@ async function handle(
 
   if (index !== -1) return respond(response, state.replies.splice(index, 1)[0].response);
 
-  const simulator = record.provider === 'telegram' ? state.telegram : state.discord;
+  const simulator = state.telegram;
 
   respond(response, simulator.handle(record));
 }
@@ -141,25 +128,12 @@ export async function createProviderServer(): Promise<ProviderServer> {
   const replies: Array<QueuedReply> = [];
   const controls = createProviderControls();
   const telegram = createTelegramSimulator();
-  const discord = createDiscordSimulator();
-  const gateway = createDiscordGatewaySimulator();
-  const state = { requests, replies, controls, telegram, discord };
+  const state = { requests, replies, controls, telegram };
 
   const server = createServer((request, response) => {
     void handle(request, response, state).catch(() => {
       if (!response.destroyed)
         respond(response, { status: 400, body: { error: 'invalid_request' } });
-    });
-  });
-
-  server.on('upgrade', (request, socket, head) => {
-    if (new URL(request.url ?? '/', 'http://localhost').pathname !== '/gateway') {
-      socket.destroy();
-
-      return;
-    }
-    gateway.server.handleUpgrade(request, socket, head, (webSocket) => {
-      gateway.server.emit('connection', webSocket, request);
     });
   });
 
@@ -176,15 +150,6 @@ export async function createProviderServer(): Promise<ProviderServer> {
     url: `http://127.0.0.1:${address.port}`,
     requests,
     telegram: { push: telegram.push },
-    discord: {
-      dispatch: gateway.dispatch,
-      connections: gateway.connections,
-      identified: gateway.identified,
-      disconnect: gateway.disconnect,
-      requestReconnect: gateway.requestReconnect,
-      closeWithCode: gateway.closeWithCode,
-      dropHeartbeatAcks: gateway.dropHeartbeatAcks,
-    },
     holdNext: controls.holdNext,
 
     replyOnce(provider, path, response): void {
@@ -193,13 +158,10 @@ export async function createProviderServer(): Promise<ProviderServer> {
 
     close(): Promise<void> {
       controls.close();
-      closing ??= Promise.all([
-        gateway.close(),
-        new Promise<void>((resolve, reject) => {
-          server.close((error) => (error ? reject(error) : resolve()));
-          server.closeAllConnections();
-        }),
-      ]).then(() => {});
+      closing ??= new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      });
 
       return closing;
     },

@@ -168,7 +168,6 @@ function connectionApi(connections: Connections) {
      * @param provider - Provider integration.
      * @param suppliedToken - New token, or blank to retain the stored credential.
      * @param ids - Exact allowed sender identities.
-     * @param targetChannelId - Ignored legacy target argument.
      * @returns Verified connected integration.
      * @throws {Error} If validation, secret storage, provisioning or connection fails.
      */
