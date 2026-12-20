@@ -1,4 +1,5 @@
 import { After, Given, Then, When } from '@cucumber/cucumber';
+import { eq } from 'drizzle-orm';
 import assert from 'node:assert/strict';
 
 import { createAgentDeletionRepository } from '../../src/storage/agentDeletionRepository.ts';
@@ -10,6 +11,8 @@ import {
   channelConnections,
   channelEvents,
   channelDeliveries,
+  remoteSessions,
+  sessionTurns,
 } from '../../src/storage/schema.ts';
 
 interface ChannelWorld {
@@ -99,6 +102,42 @@ Then<ChannelWorld>('the database retains the retired connection and binding', fu
   assert.equal(db.select().from(channelConnections).all().length, 2);
   assert.equal(db.select().from(channelBindings).all().length, 2);
 });
+
+Given<ChannelWorld>(
+  "the Discord binding, event and delivery reference the bot's session and turn",
+  function () {
+    const { db } = this.database;
+    const now = sqlTimestamp();
+    const timestamps = { inserted_at: now, updated_at: now };
+    const sessionId = 'legacy-session';
+    const turnId = 'legacy-turn';
+
+    db.insert(remoteSessions)
+      .values({ id: sessionId, agent_id: 1, name: 'Chat', status: 'idle', ...timestamps })
+      .run();
+    db.insert(sessionTurns)
+      .values({
+        id: turnId,
+        session_id: sessionId,
+        source_key: 'channel:2',
+        source_kind: 'channel',
+        input: '{}',
+        status: 'completed',
+        ...timestamps,
+      })
+      .run();
+
+    db.update(channelBindings)
+      .set({ session_id: sessionId })
+      .where(eq(channelBindings.id, 2))
+      .run();
+    db.update(channelEvents).set({ turn_id: turnId }).where(eq(channelEvents.id, 2)).run();
+    db.update(channelDeliveries)
+      .set({ source_key: `turn:${turnId}` })
+      .where(eq(channelDeliveries.id, 2))
+      .run();
+  },
+);
 
 When<ChannelWorld>('the owner of both connections is deleted', function () {
   const deletion = createAgentDeletionRepository(this.database);

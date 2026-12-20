@@ -81,6 +81,11 @@ Then<McpWorld>(
   },
 );
 
+Then<McpWorld>('MCP advertises send as the only channel action', function () {
+  const tool = this.tools.find(({ name }) => name === 'channel_action');
+  assert.deepEqual(tool?.inputSchema.properties.action, { type: 'string', const: 'send' });
+});
+
 async function registerExtension({ bed, mcp }: McpWorld) {
   const path = new URL('../../../pi-package/extensions/mcp.ts', import.meta.url);
   const extension: {

@@ -48,6 +48,7 @@ Feature: Native MCP tools for a Pi session
      | webhook_update           | id                           | name instructions enabled                                                           |
      | webhook_delete           | id                           |                                                                                     |
      | webhook_rotate           | id                           |                                                                                     |
+    And MCP advertises send as the only channel action
     And the Pi MCP extension automatically registers the discovered tools and can list bots
 
   Scenario: Rename a bot by the ID returned by MCP
