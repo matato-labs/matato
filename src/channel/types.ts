@@ -317,10 +317,9 @@ export interface ChannelsDependencies {
 
   /**
    * Creates an agent for a provider integration.
-   * @param provider - Integration requiring a bot agent.
    * @returns Provisioned agent ID.
    */
-  provisionBot?(provider: Provider): number;
+  provisionBot?(): number;
 
   /**
    * Supplies the channel worker clock.

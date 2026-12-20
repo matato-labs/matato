@@ -1,4 +1,4 @@
-import type { Connection, Provider, SessionRecord } from '../../../src/shared/apiTypes.ts';
+import type { Connection, SessionRecord } from '../../../src/shared/apiTypes.ts';
 import type { TelegramMessage, TelegramUpdate } from '../../../src/channel/telegram/events.ts';
 import { test as base } from '../fixtures.ts';
 import { createTestBed } from '../testBed.ts';
@@ -47,18 +47,13 @@ export const test = base.extend<{ channelBed: ChannelTestBed }>({
   },
 });
 
-export async function connectIntegration(
-  bed: ChannelTestBed,
-  provider: Provider = 'telegram',
-  overrides: { bot_token?: string; allowed_sender_ids?: Array<string> } = {},
-): Promise<ChannelConnection> {
+export async function connectIntegration(bed: ChannelTestBed): Promise<ChannelConnection> {
   const { connection } = await bed.json<{ connection: ChannelConnection }>('/api/ui/connections', {
     method: 'POST',
     json: {
-      provider,
+      provider: 'telegram',
       bot_token: telegramToken,
       allowed_sender_ids: ['42'],
-      ...overrides,
     },
   });
   return connection;
@@ -72,10 +67,9 @@ export async function conversationFor(bed: ChannelTestBed, connection: ChannelCo
   return session;
 }
 
-export function outgoingMessages(bed: ChannelTestBed, provider: Provider) {
+export function outgoingMessages(bed: ChannelTestBed) {
   return bed.provider.requests.filter(
-    (request) =>
-      request.provider === provider && request.method === 'POST' && request.path === '/sendMessage',
+    (request) => request.method === 'POST' && request.path === '/sendMessage',
   );
 }
 
@@ -95,11 +89,10 @@ export function telegramUpdate(
   };
 }
 
-export async function receiveMessage(
+export function receiveMessage(
   bed: ChannelTestBed,
-  _provider: Provider,
   { id = 1, channelId = '42', text = 'Plan a Berlin weekend.' } = {},
-): Promise<void> {
+): void {
   bed.provider.telegram.push(
     telegramUpdate(id, { chat: { id: Number(channelId), type: 'private' }, text }),
   );

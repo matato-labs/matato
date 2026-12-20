@@ -37,16 +37,6 @@ export class ChannelIngress {
     return connection.allowed_sender_ids.includes(event.actor_key);
   }
 
-  private async authorize(id: number, epoch: number, event: NormalizedEvent): Promise<Connection> {
-    const connection = this.ports.authority.ports.connections.required(id);
-
-    if (!this.allowed(connection, epoch, event)) throw new ChannelError('forbidden_or_stale');
-    if (!(await this.ports.authority.ports.connections.token(connection)))
-      throw new ChannelError('forbidden_or_stale');
-
-    return connection;
-  }
-
   /**
    * Authorizes and deduplicates an incoming provider event.
    * @param id - Owning connection ID.
@@ -56,7 +46,13 @@ export class ChannelIngress {
    * @throws {ChannelError} If the route is stale, forbidden or invalid.
    */
   async receiveEvent(id: number, epoch: number, event: NormalizedEvent): Promise<ChannelEvent> {
-    const connection = await this.authorize(id, epoch, event);
+    const connections = this.ports.authority.ports.connections;
+    const initial = connections.required(id);
+    if (!this.allowed(initial, epoch, event) || !(await connections.token(initial)))
+      throw new ChannelError('forbidden_or_stale');
+
+    // The connection may have been revoked while reading the credential.
+    const connection = connections.required(id);
     if (!this.allowed(connection, epoch, event)) throw new ChannelError('forbidden_or_stale');
 
     if (!event.event_key || !event.actor_key || !event.channel_key)

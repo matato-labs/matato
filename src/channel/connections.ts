@@ -50,10 +50,9 @@ interface ConnectionsDependencies {
 
   /**
    * Provisions a bot session owner for an integration.
-   * @param provider - Integration requiring a bot.
    * @returns Provisioned agent ID.
    */
-  provisionBot?(provider: Provider): number;
+  provisionBot?(): number;
 
   /**
    * Builds the ingress callbacks for a pinned connection.
@@ -90,12 +89,10 @@ function defaults(): NewRecord<Connection> {
   };
 }
 
-function validateConnection(value: NewRecord<Connection>, current?: Connection) {
+function validateConnection(value: NewRecord<Connection>) {
   if (!value.label.trim() || !value.secret_ref.trim()) throw new ChannelError('invalid_connection');
   if (value.provider !== 'telegram') throw new ChannelError('invalid_provider');
   if (value.mode !== 'polling') throw new ChannelError('unsupported_mode');
-  if (current?.bot_id && current.provider !== value.provider)
-    throw new ChannelError('verified_identity_requires_new_connection');
   exactIds(value.allowed_sender_ids);
   exactIds(value.allowed_destination_ids);
 }
@@ -125,7 +122,7 @@ export class ConnectionsManager {
   private readonly pending = new Set<Promise<void>>();
   private closePromise?: Promise<void>;
   private cleanupConfirmed = false;
-  private readonly saving = new Map<Provider, Promise<void>>();
+  private saving = Promise.resolve();
   private readonly adapterStarts = new Map<number, { epoch: number; work: Promise<void> }>();
   private closing = false;
 
@@ -218,7 +215,7 @@ export class ConnectionsManager {
     const { id: ignoredId, ...changes } = input;
 
     void ignoredId;
-    validateConnection(value, current);
+    validateConnection(value);
 
     return current
       ? this.repo.updateConnection(current.id, changes)
@@ -533,18 +530,10 @@ export class ConnectionsManager {
    * @param provider - Provider integration to save.
    * @param suppliedToken - New token, or blank to retain the stored token.
    * @param ids - Exact sender identities allowed to use the integration.
-   * @param targetChannelId - Ignored legacy target argument.
    * @returns Verified connected integration.
    * @throws {ChannelError} If validation, secret storage, provisioning or connection fails.
    */
-  async save(
-    provider: Provider,
-    suppliedToken: string,
-    ids: Array<string>,
-    targetChannelId?: string,
-  ): Promise<Connection> {
-    void targetChannelId;
-
+  async save(provider: Provider, suppliedToken: string, ids: Array<string>): Promise<Connection> {
     return this.track(() => this.saveIntegration(provider, suppliedToken, ids));
   }
 
@@ -556,21 +545,13 @@ export class ConnectionsManager {
     validSave(provider, suppliedToken, ids);
     if (!this.ports.secrets.configured()) throw new ChannelError('not_configured');
 
-    const previous = this.saving.get(provider) ?? Promise.resolve();
-    let release = () => {};
-    const lock = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    this.saving.set(provider, lock);
-    await previous;
-
-    try {
-      return await this.saveProvider(provider, suppliedToken, ids);
-    } finally {
-      release();
-      if (this.saving.get(provider) === lock) this.saving.delete(provider);
-    }
+    // Queue saves so a failed connection attempt cannot block the next one.
+    const save = this.saving.then(() => this.saveProvider(provider, suppliedToken, ids));
+    this.saving = save.then(
+      () => {},
+      () => {},
+    );
+    return save;
   }
 
   private async saveProvider(
@@ -598,7 +579,7 @@ export class ConnectionsManager {
     this.assertOpen();
 
     const saved = this.repo.transaction(() => {
-      const agentId = existing?.agent_id ?? this.ports.provisionBot?.(provider);
+      const agentId = existing?.agent_id ?? this.ports.provisionBot?.();
 
       if (agentId === undefined) throw new ChannelError('bot_provisioning_unavailable');
 

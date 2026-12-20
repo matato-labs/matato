@@ -53,24 +53,24 @@ test.concurrent(
     const text = Array.from({ length: 600 }, (_, index) => `${index}😀界e\u0301`).join('|');
     const witness = 'The next reply follows every Unicode part.';
     bed.pi.configure({ turns: [{ text }, { text: witness }] });
-    await connectIntegration(bed, provider);
+    await connectIntegration(bed);
     const path = '/sendMessage';
     const held = bed.provider.holdNext(provider, path);
 
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
     expect(await held.received).toMatchObject({ provider, path });
-    expect(outgoingMessages(bed, provider)).toHaveLength(1);
+    expect(outgoingMessages(bed)).toHaveLength(1);
     held.release();
 
     await expect
-      .poll(() => outgoingMessages(bed, provider).map(messageText).join(''), { timeout: 15_000 })
+      .poll(() => outgoingMessages(bed).map(messageText).join(''), { timeout: 15_000 })
       .toBe(text);
-    await receiveMessage(bed, provider, { id: 2 });
+    receiveMessage(bed, { id: 2 });
     await expect
-      .poll(() => outgoingMessages(bed, provider).at(-1)?.body, { timeout: 5000 })
+      .poll(() => outgoingMessages(bed).at(-1)?.body, { timeout: 5000 })
       .toMatchObject({ text: witness });
 
-    const messages = outgoingMessages(bed, provider);
+    const messages = outgoingMessages(bed);
     const parts = messages.slice(0, -1).map(messageText);
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.join('')).toBe(text);
@@ -93,14 +93,14 @@ test.concurrent(
   async ({ channelBed: bed, expect }) => {
     const stale = 'Do not replay this reply.😀'.repeat(180);
     bed.pi.configure({ turns: [{ text: stale }] });
-    const connection = await connectIntegration(bed, provider);
+    const connection = await connectIntegration(bed);
     const connectionPath = `/api/ui/connections/${connection.id}`;
     const sendPath = '/sendMessage';
     const held = bed.provider.holdNext(provider, sendPath);
 
-    await receiveMessage(bed, provider);
+    receiveMessage(bed);
     expect(await held.received).toMatchObject({ provider, path: sendPath, method: 'POST' });
-    expect(outgoingMessages(bed, provider)).toHaveLength(1);
+    expect(outgoingMessages(bed)).toHaveLength(1);
     expect((await bed.request(`${connectionPath}/disconnect`, { method: 'POST' })).status).toBe(
       204,
     );
@@ -113,16 +113,16 @@ test.concurrent(
     await bed.restart();
     bed.pi.configure({ turns: [{ text: 'The reconnected route works.' }, { text: stale }] });
     expect((await bed.request(`${connectionPath}/connect`, { method: 'POST' })).status).toBe(204);
-    await receiveMessage(bed, provider, { id: 2, channelId: '43' });
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(2);
-    expect(outgoingMessages(bed, provider)[1]).toMatchObject({
+    receiveMessage(bed, { id: 2, channelId: '43' });
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(2);
+    expect(outgoingMessages(bed)[1]).toMatchObject({
       path: '/sendMessage',
       body: { chat_id: '43', text: 'The reconnected route works.' },
     });
 
     const shutdownPath = '/sendMessage';
     const interrupted = bed.provider.holdNext(provider, shutdownPath);
-    await receiveMessage(bed, provider, { id: 3, channelId: '44' });
+    receiveMessage(bed, { id: 3, channelId: '44' });
     expect(await interrupted.received).toMatchObject({ provider, path: shutdownPath });
     await bed.restart();
     await interrupted.aborted;
@@ -130,9 +130,9 @@ test.concurrent(
     expect(replyDeliveries(bed, connection.id)[2]).toMatchObject({ state: 'uncertain' });
 
     bed.pi.configure({ turns: [{ text: 'An independent route still works.' }] });
-    await receiveMessage(bed, provider, { id: 4, channelId: '45' });
-    await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(4);
-    const messages = outgoingMessages(bed, provider);
+    receiveMessage(bed, { id: 4, channelId: '45' });
+    await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(4);
+    const messages = outgoingMessages(bed);
     expect(messages.map(messageText)).toEqual([
       messageText(await held.received),
       'The reconnected route works.',

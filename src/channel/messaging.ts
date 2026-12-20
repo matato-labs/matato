@@ -38,8 +38,7 @@ function turnKey(turn: CompletedChannelTurn) {
 
 export type ChannelAction =
   | { action: 'status' }
-  | { action: 'send'; text: string; request_key?: string; destination?: string }
-  | { action: string };
+  | { action: 'send'; text: string; request_key?: string; destination?: string };
 
 function routeFrom(destination: Destination): Route {
   return {
@@ -490,24 +489,17 @@ export class ChannelMessaging {
 
     if (action.action === 'status') return this.status(binding, connection);
 
-    const send = action as {
-      action: 'send';
-      text: string;
-      request_key?: string;
-      destination?: string;
-    };
-
-    if (send.destination !== undefined && send.destination !== binding.channel_key)
+    if (action.destination !== undefined && action.destination !== binding.channel_key)
       throw new ChannelError('forbidden_or_stale');
 
     const delivery = await this.enqueue(
       {
-        key: `action:${context.session_id}:${send.request_key ?? randomUUID()}`,
+        key: `action:${context.session_id}:${action.request_key ?? randomUUID()}`,
         purpose: 'action',
         expected_binding_epoch: binding.epoch,
       },
       binding.id,
-      send.text,
+      action.text,
     );
 
     return { id: delivery.id, state: delivery.state };

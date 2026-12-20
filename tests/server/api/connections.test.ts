@@ -12,7 +12,7 @@ test.concurrent('Telegram connections retain credentials, reconnect, and revoke 
   expect,
 }) => {
   const token = telegramToken;
-  const saved = await connectIntegration(bed, provider);
+  const saved = await connectIntegration(bed);
   const path = `/api/ui/connections/${saved.id}`;
   expect(saved).toMatchObject({
     state: 'connected',

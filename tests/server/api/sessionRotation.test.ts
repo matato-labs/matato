@@ -169,7 +169,7 @@ channelTest(
     const connection = await connectIntegration(bed);
     const agentId = connection.agent_id;
     const session = await conversationFor(bed, connection);
-    await receiveMessage(bed, 'telegram', { text: 'Old prompt.' });
+    receiveMessage(bed, { text: 'Old prompt.' });
     await expect
       .poll(async () => (await snapshot(bed, session.id)).view.dialog, { timeout: 7000 })
       .toMatchObject({ id: 'hold' });
@@ -200,9 +200,9 @@ channelTest(
     });
 
     bed.pi.configure({ turns: [{ text: 'Fresh answer.' }] });
-    await receiveMessage(bed, 'telegram', { id: 2, text: 'Fresh prompt.' });
+    receiveMessage(bed, { id: 2, text: 'Fresh prompt.' });
     await expect
-      .poll(() => outgoingMessages(bed, 'telegram').map((request) => request.body.text), {
+      .poll(() => outgoingMessages(bed).map((request) => request.body.text), {
         timeout: 7000,
       })
       .toEqual(['Fresh answer.']);
