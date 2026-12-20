@@ -13,7 +13,7 @@ import type {
 
 import type { ChannelEvent } from './eventTypes.ts';
 
-import type { Connection, Provider } from './connectionTypes.ts';
+import type { Connection } from './connectionTypes.ts';
 
 import type { Delivery } from './delivery/records.ts';
 
@@ -67,18 +67,6 @@ function validateDestination(destination: Destination) {
     !Object.values(routeFrom(destination)).every((value) => validBytes(value, 200))
   )
     throw new ChannelError('invalid_message');
-}
-
-function reactionOperations(provider: Provider, phase: 'start' | 'success' | 'failure') {
-  const emoji = { start: '👀', success: '👍', failure: '👎' }[phase];
-
-  if (provider === 'telegram') return [{ operation: 'reaction_set', emoji }];
-  if (phase === 'start') return [{ operation: 'reaction_add', emoji }];
-
-  return [
-    { operation: 'reaction_remove', emoji: '👀' },
-    { operation: 'reaction_add', emoji },
-  ];
 }
 
 export class ChannelMessaging {
@@ -342,25 +330,19 @@ export class ChannelMessaging {
     const binding = this.ports.authority.bindingFor(event)!;
     const connection = this.repo.getConnection(event.connection_id)!;
 
-    for (const operation of reactionOperations(connection.provider, phase)) {
-      const key = `reaction:${event.id}:${phase}:${operation.operation}`;
+    const key = `reaction:${event.id}:${phase}:reaction_set`;
+    const duplicate = this.repo
+      .listDeliveries()
+      .some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id);
+    if (duplicate) return;
 
-      if (
-        this.repo
-          .listDeliveries()
-          .some((delivery) => delivery.source_key === key && delivery.binding_id === binding.id)
-      )
-        continue;
-
-      const route = event.payload.conversation_start ? { ...binding, thread_key: '' } : binding;
-
-      this.repo.insertDelivery(
-        buildDelivery({ key, purpose: 'lifecycle' }, connection, route, [
-          operation.operation,
-          { emoji: operation.emoji, external_message_key: event.payload.external_message_key },
-        ]),
-      );
-    }
+    const emoji = { start: '👀', success: '👍', failure: '👎' }[phase];
+    this.repo.insertDelivery(
+      buildDelivery({ key, purpose: 'lifecycle' }, connection, binding, [
+        'reaction_set',
+        { emoji, external_message_key: event.payload.external_message_key },
+      ]),
+    );
   }
 
   /**

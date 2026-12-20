@@ -98,7 +98,7 @@ function validChannelIdentity(context: NonNullable<TurnInput['channelContext']>)
   const validId = (id: string) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(id);
 
   return (
-    ['discord', 'telegram'].includes(context.platform) &&
+    context.platform === 'telegram' &&
     ['user', 'bot', 'chat', 'unknown'].includes(context.actorType) &&
     ['private', 'shared', 'unknown'].includes(context.audience) &&
     ids.every(validId) &&

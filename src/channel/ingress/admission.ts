@@ -281,30 +281,6 @@ class AdmissionWorker {
       });
   }
 
-  private conversationReady(event: ChannelEvent): boolean {
-    const delivery = this.repo
-      .listDeliveries()
-      .filter((item) => item.binding_id === event.binding_id && item.purpose === 'conversation')
-      .sort((a, b) => b.id - a.id)[0];
-
-    if (!delivery) return !event.payload.conversation_start;
-    if (delivery.state === 'cancelled') {
-      this.repo.updateEvent(event.id, { state: 'cancelled', error: 'Thread creation cancelled' });
-
-      return false;
-    }
-    if (delivery.state === 'rejected' || delivery.state === 'failed') {
-      this.repo.updateEvent(event.id, { state: 'failed', error: 'Thread creation failed' });
-
-      return false;
-    }
-
-    return (
-      delivery.state === 'sent' ||
-      (delivery.parts.length > 0 && delivery.parts.every((part) => part.state === 'sent'))
-    );
-  }
-
   private earlierAdmission(event: ChannelEvent): boolean {
     return this.repo
       .listEvents()
@@ -369,8 +345,6 @@ class AdmissionWorker {
     await this.current(job, ['pending']);
 
     const event = this.live(job, ['pending']);
-
-    if (!this.conversationReady(event)) return;
 
     const name = channelCommand(event.payload.text);
 

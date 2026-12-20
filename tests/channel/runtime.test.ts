@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Provider, Snapshot } from '../../src/shared/apiTypes.ts';
+import type { Snapshot } from '../../src/shared/apiTypes.ts';
 import {
   connectIntegration,
   conversationFor,
@@ -11,7 +11,7 @@ import {
   test,
 } from '../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 
 test.concurrent('recovery cancels legacy preparation, ignores prepared input, and preserves history and files', async ({
   channelBed: bed,
@@ -92,10 +92,10 @@ test.concurrent('recovery cancels legacy preparation, ignores prepared input, an
   }
 }, 15_000);
 
-test.concurrent.for(providers)(
-  '%s disconnect revokes an in-flight reply before the same route reconnects',
+test.concurrent(
+  'Telegram disconnect revokes an in-flight reply before the same route reconnects',
   { timeout: 15_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     bed.pi.configure({
       turns: [
         {
@@ -139,11 +139,10 @@ test.concurrent.for(providers)(
     await receiveMessage(bed, provider, { id: 2 });
 
     await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(1);
-    expect(outgoingMessages(bed, provider)[0].body).toMatchObject(
-      provider === 'telegram'
-        ? { chat_id: '42', text: 'This reply belongs to the new connection.' }
-        : { content: 'This reply belongs to the new connection.' },
-    );
+    expect(outgoingMessages(bed, provider)[0].body).toMatchObject({
+      chat_id: '42',
+      text: 'This reply belongs to the new connection.',
+    });
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   },
 );

@@ -1,5 +1,5 @@
 export type ChannelContext = {
-  platform: 'discord' | 'telegram';
+  platform: 'telegram';
   actorId: string;
   actorType: 'user' | 'bot' | 'chat' | 'unknown';
   audience: 'private' | 'shared' | 'unknown';

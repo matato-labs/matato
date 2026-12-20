@@ -1,6 +1,6 @@
 import type { JsonObject } from './jsonTypes.ts';
 
-export type Provider = 'discord' | 'telegram';
+export type Provider = 'telegram';
 
 export interface Connection {
   id: number;
@@ -10,7 +10,7 @@ export interface Connection {
   bot_id: string | null;
   credential_fingerprint: string | null;
   enabled: boolean;
-  mode: 'gateway' | 'polling';
+  mode: 'polling';
   state: string;
   last_error: string | null;
   epoch: number;

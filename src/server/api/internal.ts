@@ -14,16 +14,9 @@ import { ApiError, numericId } from './errors.ts';
 import { actionBody, agentBody, botBody, idParams, object, sendBody, text } from './schema.ts';
 
 type Action = {
-  action: string;
-  text?: string;
+  action: 'send';
+  text: string;
   request_key?: string;
-  member_id?: string;
-  role_id?: string;
-  query?: string;
-  limit?: number;
-  before?: string;
-  external_message_key?: string;
-  name?: string;
 };
 
 function scope(request: HttpContext, services: ApiServices): BridgeScope {

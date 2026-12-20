@@ -1,16 +1,8 @@
 import type { Connection, Provider, SessionRecord } from '../../../src/shared/apiTypes.ts';
 import type { TelegramMessage, TelegramUpdate } from '../../../src/channel/telegram/events.ts';
-import type { JsonObject } from '../../../src/channel/jsonTypes.ts';
-import { vi } from 'vitest';
-
 import { test as base } from '../fixtures.ts';
 import { createTestBed } from '../testBed.ts';
-import {
-  createProviderServer,
-  discordToken,
-  telegramToken,
-  discordBotId,
-} from './providerServer.ts';
+import { createProviderServer, telegramToken } from './providerServer.ts';
 
 export async function createChannelBed(
   options: { imports?: Array<string>; environment?: NodeJS.ProcessEnv } = {},
@@ -64,7 +56,7 @@ export async function connectIntegration(
     method: 'POST',
     json: {
       provider,
-      bot_token: provider === 'telegram' ? telegramToken : discordToken,
+      bot_token: telegramToken,
       allowed_sender_ids: ['42'],
       ...overrides,
     },
@@ -83,11 +75,7 @@ export async function conversationFor(bed: ChannelTestBed, connection: ChannelCo
 export function outgoingMessages(bed: ChannelTestBed, provider: Provider) {
   return bed.provider.requests.filter(
     (request) =>
-      request.provider === provider &&
-      request.method === 'POST' &&
-      (provider === 'telegram'
-        ? request.path === '/sendMessage'
-        : /^\/channels\/\d+\/messages$/.test(request.path)),
+      request.provider === provider && request.method === 'POST' && request.path === '/sendMessage',
   );
 }
 
@@ -109,43 +97,10 @@ export function telegramUpdate(
 
 export async function receiveMessage(
   bed: ChannelTestBed,
-  provider: Provider,
+  _provider: Provider,
   { id = 1, channelId = '42', text = 'Plan a Berlin weekend.' } = {},
 ): Promise<void> {
-  if (provider === 'telegram') {
-    bed.provider.telegram.push(
-      telegramUpdate(id, { chat: { id: Number(channelId), type: 'private' }, text }),
-    );
-    return;
-  }
-  await vi.waitFor(
-    () => {
-      const connection = bed.provider.discord.connections.at(-1);
-      if (!connection?.active || !(connection.identified || connection.resumed))
-        throw new Error('Discord gateway is not authenticated');
-    },
-    { timeout: 5000, interval: 25 },
+  bed.provider.telegram.push(
+    telegramUpdate(id, { chat: { id: Number(channelId), type: 'private' }, text }),
   );
-  bed.provider.discord.dispatch(
-    'MESSAGE_CREATE',
-    discordMessage({
-      id: String(id),
-      guild_id: null,
-      channel_id: channelId,
-      content: text,
-      mentions: [],
-    }),
-  );
-}
-
-export function discordMessage(overrides: JsonObject = {}): JsonObject {
-  return {
-    id: '500',
-    channel_id: '200',
-    guild_id: '300',
-    author: { id: '42', bot: false },
-    content: `<@${discordBotId}> Plan a Berlin weekend.`,
-    mentions: [{ id: discordBotId }],
-    ...overrides,
-  };
 }

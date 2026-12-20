@@ -14,10 +14,10 @@ it('renders a connected Telegram integration after API data loads', async () => 
   expect(markup(container)).toMatchSnapshot();
 });
 
-it('renders unconfigured Discord setup and unavailable credential storage', async () => {
+it('renders unconfigured Telegram setup and unavailable credential storage', async () => {
   vi.mocked(api.connections).mockResolvedValue({ connections: [] });
   vi.mocked(api.settings).mockResolvedValue({ configuration, secrets_configured: false });
-  const { container } = renderUi(<ChannelsScreen />, '/settings/channels?integration=discord');
+  const { container } = renderUi(<ChannelsScreen />, '/settings/channels');
   await screen.findByLabelText('Allow list');
   await screen.findByText(/Secret storage is unavailable/);
   expect(markup(container)).toMatchSnapshot();

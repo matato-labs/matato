@@ -28,11 +28,7 @@ export function destinationSnapshot(provider: Provider, route: Route): JsonObjec
     channel_key: route.channel_key,
     guild_key: route.guild_key,
     thread_key: route.thread_key,
-    physical_key: JSON.stringify(
-      provider === 'discord'
-        ? ['discord', route.thread_key || route.channel_key]
-        : ['telegram', route.channel_key, route.thread_key],
-    ),
+    physical_key: JSON.stringify([provider, route.channel_key, route.thread_key]),
   };
 }
 
@@ -65,7 +61,7 @@ export function buildDelivery(
       throw new ChannelError('invalid_or_oversized_payload');
 
     const points = [...text];
-    const size = connection.provider === 'discord' ? 1000 : 2000;
+    const size = 2000;
 
     payloads = [];
 

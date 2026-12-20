@@ -1,4 +1,3 @@
-import type { Provider } from '../../../src/shared/apiTypes.ts';
 import {
   connectIntegration,
   outgoingMessages,
@@ -6,12 +5,12 @@ import {
   test,
 } from '../../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 
-test.concurrent.for(providers)(
-  '%s tools use the active Pi credential and route, deduplicate sends, and reject forged access',
+test.concurrent(
+  'Telegram tools use the active Pi credential and route, deduplicate sends, and reject forged access',
   { timeout: 15_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     const connection = await connectIntegration(bed, provider);
     const destination = {
       connection_id: connection.id,
@@ -80,7 +79,7 @@ test.concurrent.for(providers)(
     await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(3);
     expect(
       outgoingMessages(bed, provider)
-        .map((request) => request.body.text ?? request.body.content)
+        .map((request) => request.body.text)
         .sort(),
     ).toEqual(['A progress update.', 'An explicit update.', 'The trip is planned.'].sort());
   },

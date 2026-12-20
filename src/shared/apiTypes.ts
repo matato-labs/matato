@@ -271,7 +271,7 @@ export interface Secret {
   updated_at: string;
 }
 
-export type Provider = 'telegram' | 'discord';
+export type Provider = 'telegram';
 
 export interface ConnectionInput {
   provider: Provider;

@@ -132,7 +132,7 @@ export const responseBody = {
 
 export const connectionBody = object(
   {
-    provider: { enum: ['discord', 'telegram'] },
+    provider: { enum: ['telegram'] },
     bot_token: text,
     allowed_sender_ids: { type: 'array', items: text, maxItems: 1000 },
     target_channel_id: { type: 'string', minLength: 1, maxLength: 200 },
@@ -159,45 +159,14 @@ export const sendBody = object(
   ['destination', 'text', 'request_key'],
 );
 
-export const actionFields: Record<string, Array<string>> = {
-  send: ['text'],
-  list_guilds: [],
-  server_info: [],
-  list_channels: [],
-  channel_info: [],
-  list_roles: [],
-  member_info: ['member_id'],
-  search_members: ['query', 'limit'],
-  fetch_messages: ['limit', 'before'],
-  list_pins: [],
-  edit: ['external_message_key', 'text'],
-  pin: ['external_message_key'],
-  unpin: ['external_message_key'],
-  delete_message: ['external_message_key'],
-  create_thread: ['external_message_key', 'name'],
-  add_role: ['member_id', 'role_id'],
-  remove_role: ['member_id', 'role_id'],
-};
-
-export const actionBody = {
-  oneOf: Object.entries(actionFields).map(([action, fields]) =>
-    object(
-      {
-        action: { const: action },
-        request_key: { type: 'string', minLength: 1, maxLength: 200 },
-        ...Object.fromEntries(
-          fields.map((field) => [
-            field,
-            field === 'limit'
-              ? { type: 'integer', minimum: 1, maximum: 50 }
-              : { type: 'string', minLength: 1, maxLength: 16000 },
-          ]),
-        ),
-      },
-      ['action', ...fields.filter((field) => !['limit', 'before'].includes(field))],
-    ),
-  ),
-};
+export const actionBody = object(
+  {
+    action: { const: 'send' },
+    request_key: { type: 'string', minLength: 1, maxLength: 200 },
+    text: { type: 'string', minLength: 1, maxLength: 16000 },
+  },
+  ['action', 'text'],
+);
 
 export const botBody = object(
   {

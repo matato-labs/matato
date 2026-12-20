@@ -16,8 +16,6 @@ export function physicalDestination(delivery: Delivery, repository: DeliveryRepo
   const provider = repository.getConnection(delivery.connection_id)?.provider;
   const route = delivery.destination;
 
-  if (provider === 'discord')
-    return JSON.stringify([provider, route.thread_key || route.channel_key]);
   if (provider === 'telegram')
     return JSON.stringify([provider, route.channel_key, route.thread_key || '']);
 
@@ -100,22 +98,17 @@ function currentBinding(delivery: Delivery, repository: DeliveryRepository): boo
 /**
  * Checks supported delivery purposes and provider-specific operations.
  * @param delivery - Candidate purpose and operation.
- * @param connection - Provider connection.
  * @returns Whether the delivery engine may dispatch the operation.
  */
-export function supportedDelivery(delivery: Delivery, connection: Connection): boolean {
-  if (delivery.purpose === 'lifecycle') {
-    return connection.provider === 'discord'
-      ? ['reaction_add', 'reaction_remove'].includes(delivery.operation)
-      : delivery.operation === 'reaction_set';
-  }
+export function supportedDelivery(delivery: Delivery): boolean {
+  if (delivery.purpose === 'lifecycle') return delivery.operation === 'reaction_set';
   if (!['explicit', 'action', 'information', 'reply'].includes(delivery.purpose)) return false;
 
   return delivery.operation === 'send';
 }
 
 /**
- * Transactionally marks interrupted non-conversation attempts uncertain.
+ * Transactionally marks interrupted attempts uncertain.
  * @param repository - Durable delivery storage.
  * @param now - Recovery timestamp written to changed attempts and parts.
  * @throws {Error} If recovery persistence fails.
@@ -123,8 +116,6 @@ export function supportedDelivery(delivery: Delivery, connection: Connection): b
 export function recoverDeliveries(repository: DeliveryRepository, now: string): void {
   repository.transaction(() => {
     for (const delivery of repository.listDeliveries()) {
-      if (delivery.purpose === 'conversation') continue;
-
       let changed = false;
       const parts = delivery.parts.map((part) => {
         if (

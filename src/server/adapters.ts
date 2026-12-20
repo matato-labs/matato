@@ -9,17 +9,14 @@ import {
 } from '../domain/botMessages/index.ts';
 import type { ChannelSecrets, ChannelSessions, ChannelTurn } from '../channel/types.ts';
 
-import type { Provider } from '../channel/connectionTypes.ts';
-
 /**
  * Create a bot agent with a provider name that does not collide with existing agents.
  * @param agents - Agent service, including archived agents in the name check.
- * @param provider - Provider used to choose the base bot name.
  * @returns The new agent ID.
  * @throws If agent creation or persistence fails.
  */
-export function provisionChannelBot(agents: AgentsService, provider: Provider): number {
-  const base = provider === 'telegram' ? 'Telegram bot' : 'Discord bot';
+export function provisionChannelBot(agents: AgentsService): number {
+  const base = 'Telegram bot';
   const names = new Set(agents.list({ includeArchived: true }).map((agent) => agent.name));
   let name = base;
   for (let suffix = 2; names.has(name); suffix++) name = `${base} ${suffix}`;

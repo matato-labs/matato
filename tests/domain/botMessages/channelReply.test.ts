@@ -1,4 +1,3 @@
-import type { Provider } from '../../../src/shared/apiTypes.ts';
 import { createConversation } from '../../support/fixtures.ts';
 import {
   botMessage,
@@ -16,12 +15,12 @@ import {
   test,
 } from '../../support/channels/fixtures.ts';
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 
-test.concurrent.for(providers)(
-  '%s delegated results return to the original route after another conversation uses the bot',
+test.concurrent(
+  'Telegram delegated results return to the original route after another conversation uses the bot',
   { timeout: 20_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     const connection = await connectIntegration(bed, provider);
     const source = await conversationFor(bed, connection);
     const recipient = await createConversation(bed, { name: 'Museum researcher' });
@@ -43,24 +42,22 @@ test.concurrent.for(providers)(
       .toMatchObject({ id: 'hold' });
     await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(1);
 
-    if (provider === 'telegram')
-      bed.provider.telegram.push(
-        telegramUpdate(2, {
-          chat: { id: -100, type: 'supergroup' },
-          text: 'Another conversation needs help.',
-        }),
-      );
-    else await receiveMessage(bed, provider, { id: 2, channelId: '43' });
+    bed.provider.telegram.push(
+      telegramUpdate(2, {
+        chat: { id: -100, type: 'supergroup' },
+        text: 'Another conversation needs help.',
+      }),
+    );
     await expect.poll(() => outgoingMessages(bed, provider), { timeout: 5000 }).toHaveLength(2);
     await confirmTurn(bed, recipient.session.id);
 
     await expect.poll(() => outgoingMessages(bed, provider), { timeout: 7000 }).toHaveLength(3);
     const replies = outgoingMessages(bed, provider).map((request) => ({
-      route: request.body.chat_id ?? request.path,
-      text: request.body.text ?? request.body.content,
+      route: request.body.chat_id,
+      text: request.body.text,
     }));
-    const original = provider === 'telegram' ? '42' : '/channels/42/messages';
-    const other = provider === 'telegram' ? '-100' : '/channels/43/messages';
+    const original = '42';
+    const other = '-100';
     expect(replies).toEqual([
       { route: original, text: 'Working on the original request.' },
       { route: other, text: 'The other request is acknowledged.' },

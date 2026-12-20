@@ -10,8 +10,6 @@ import type { ChannelSecrets, ChannelSessions, ChannelsRepository, NewRecord } f
 
 import type { Connection, Provider } from './connectionTypes.ts';
 
-import type { NormalizedEvent } from './eventTypes.ts';
-
 export type ConfigureConnection = Partial<
   Pick<
     Connection,
@@ -94,9 +92,8 @@ function defaults(): NewRecord<Connection> {
 
 function validateConnection(value: NewRecord<Connection>, current?: Connection) {
   if (!value.label.trim() || !value.secret_ref.trim()) throw new ChannelError('invalid_connection');
-  if (!['telegram', 'discord'].includes(value.provider)) throw new ChannelError('invalid_provider');
-  if (value.mode !== (value.provider === 'telegram' ? 'polling' : 'gateway'))
-    throw new ChannelError('unsupported_mode');
+  if (value.provider !== 'telegram') throw new ChannelError('invalid_provider');
+  if (value.mode !== 'polling') throw new ChannelError('unsupported_mode');
   if (current?.bot_id && current.provider !== value.provider)
     throw new ChannelError('verified_identity_requires_new_connection');
   exactIds(value.allowed_sender_ids);
@@ -104,7 +101,7 @@ function validateConnection(value: NewRecord<Connection>, current?: Connection) 
 }
 
 function validSave(provider: Provider, token: string, ids: Array<string>) {
-  if (!['telegram', 'discord'].includes(provider)) throw new ChannelError('invalid_integration');
+  if (provider !== 'telegram') throw new ChannelError('invalid_integration');
   exactIds(ids);
   if (!ids.length) throw new ChannelError('invalid_allowlist');
   if (token.trim().length > 16_384) throw new ChannelError('invalid_token');
@@ -408,8 +405,7 @@ export class ConnectionsManager {
     if (!credential) throw new ChannelError('credential_unavailable');
     if (!connection.allowed_sender_ids.length || connection.agent_id === null)
       this.block(connection);
-    if (connection.mode !== (connection.provider === 'telegram' ? 'polling' : 'gateway'))
-      this.block(connection);
+    if (connection.mode !== 'polling') this.block(connection);
 
     return credential;
   }
@@ -609,9 +605,9 @@ export class ConnectionsManager {
       return this.configure({
         ...(existing ? { id: existing.id } : {}),
         provider,
-        label: provider === 'telegram' ? 'Telegram' : 'Discord',
+        label: 'Telegram',
         secret_ref: key,
-        mode: provider === 'telegram' ? 'polling' : 'gateway',
+        mode: 'polling',
         enabled: true,
         agent_id: agentId,
         allowed_sender_ids: [...new Set(ids)],
@@ -629,24 +625,6 @@ export class ConnectionsManager {
     });
 
     return this.connect(saved.id);
-  }
-
-  /**
-   * Lets the provider resolve an incoming route using current credentials.
-   * @param connection - Verified connection snapshot.
-   * @param event - Normalized incoming event.
-   * @returns Provider-prepared event, or the original event if no preparation is needed.
-   * @throws {ChannelError} If closed, stale or provider route validation fails.
-   */
-  async prepare(connection: Connection, event: NormalizedEvent) {
-    return this.track(async () => {
-      const value = await this.token(connection);
-
-      this.assertOpen();
-      if (!value) throw new ChannelError('forbidden_or_stale');
-
-      return this.ports.providers[connection.provider].prepare?.(connection, value, event) ?? event;
-    });
   }
 
   /**

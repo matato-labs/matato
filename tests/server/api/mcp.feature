@@ -27,7 +27,7 @@ Feature: Native MCP tools for a Pi session
       | browser_press_key       | key                          |                                                                                     |
       | browser_tabs            | action                       | index                                                                               |
      | channel_status           |                              | id                                                                                  |
-     | channel_action           | action                       | text external_message_key member_id role_id name query limit before                  |
+     | channel_action           | action text                  |                                                                                     |
      | message_destinations     |                              |                                                                                     |
      | message_send             | destination text             |                                                                                     |
      | message_status           | id                           |                                                                                     |

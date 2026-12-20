@@ -88,7 +88,7 @@ export interface DeliveryWorker {
   tick(): Promise<void>;
 
   /**
-   * Marks interrupted non-conversation sends uncertain without replaying them.
+   * Marks interrupted sends uncertain without replaying them.
    * @throws {Error} If sends are active or persistence fails.
    */
   recover(): void;

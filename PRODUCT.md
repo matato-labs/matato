@@ -24,7 +24,7 @@ The product centers on a team of distinct bots rather than a single assistant. U
 
 The current application is a local Pi agent workspace with a shared TypeScript backend, React interface, and SQLite storage. Users access it through Electron or a private web app. The current setup requires an installed Pi CLI and configured provider credentials.
 
-Core workflows include creating bots, holding conversations, configuring automation, and connecting messaging channels. The repository includes Discord and Telegram integrations.
+Core workflows include creating bots, holding conversations, configuring automation, and connecting Telegram bots.
 
 ## Capabilities and Constraints
 

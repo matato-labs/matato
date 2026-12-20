@@ -6,7 +6,6 @@ import type {
   Agent,
   Automation,
   AutomationInput,
-  Provider,
   SessionPage,
   Snapshot,
   Webhook,
@@ -349,12 +348,12 @@ test.concurrent(
   },
 );
 
-const providers: Array<Provider> = ['telegram', 'discord'];
+const provider = 'telegram' as const;
 
-channelTest.concurrent.for(providers)(
-  '%s bot deletion revokes a held reply and survives restart',
+channelTest.concurrent(
+  'Telegram bot deletion revokes a held reply and survives restart',
   { timeout: 20_000 },
-  async (provider, { channelBed: bed, expect }) => {
+  async ({ channelBed: bed, expect }) => {
     // Given a connected provider whose incoming message holds an actual Pi turn.
     bed.pi.configure({ turns: [heldTurn] });
     const connection = await connectIntegration(bed, provider);
@@ -396,12 +395,8 @@ channelTest.concurrent.for(providers)(
     expect(retained.deliveries).toEqual([]);
     expect(retained.turns).toHaveLength(1);
     expect(retained.turns[0]).toMatchObject({ status: 'cancelled' });
-    if (provider === 'discord')
-      await expect
-        .poll(() => bed.provider.discord.connections.every((item) => !item.active))
-        .toBe(true);
     const providerRequests = bed.provider.requests.length;
-    if (provider === 'telegram') await receiveMessage(bed, provider, { id: 2 });
+    await receiveMessage(bed, provider, { id: 2 });
     await expectHidden(bed, connection.agent_id, session.id, expect);
     expect(
       (await bed.json<{ connections: Array<{ id: number }> }>('/api/ui/connections')).connections,
@@ -420,7 +415,6 @@ channelTest.concurrent.for(providers)(
     expect(retainedData(bed, connection.agent_id)).toEqual(retained);
     expect(bed.provider.requests).toHaveLength(providerRequests);
     expect(outgoingMessages(bed, provider)).toEqual([]);
-    expect(bed.provider.discord.connections.every((item) => !item.active)).toBe(true);
     expect(bed.pi.commands().filter((command) => command.type === 'prompt')).toHaveLength(2);
   },
 );

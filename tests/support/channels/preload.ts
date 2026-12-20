@@ -31,22 +31,7 @@ globalThis.fetch = (input, options) => {
   const url = new URL(input instanceof Request ? input.url : input.toString());
   if (url.origin === 'https://api.telegram.org')
     return nativeFetch(new URL(`/telegram${url.pathname}${url.search}`, providerUrl), options);
-  if (url.origin === 'https://discord.com' && url.pathname.startsWith('/api/v10/'))
-    return nativeFetch(
-      new URL(`/discord${url.pathname.slice('/api/v10'.length)}${url.search}`, providerUrl),
-      options,
-    );
   throw new Error(`Unexpected external HTTP origin: ${url.origin}`);
 };
 
-const NativeWebSocket = globalThis.WebSocket;
-globalThis.WebSocket = class extends NativeWebSocket {
-  constructor(address: string | URL, protocols?: string | Array<string>) {
-    const url = new URL(address);
-    if (url.protocol !== 'wss:' || !url.hostname.endsWith('.discord.gg'))
-      throw new Error('Unexpected external WebSocket origin');
-    const target = new URL('/gateway', providerUrl);
-    target.protocol = 'ws:';
-    super(target, protocols);
-  }
-};
+globalThis.WebSocket = new Proxy(WebSocket, { construct: rejectNetwork });
