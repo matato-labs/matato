@@ -14,7 +14,7 @@ process.on('message', async (command: Command) => {
   try {
     const text = await callLocal(
       process.argv[2],
-      'memoryMutate',
+      'memory_mutate',
       command.params,
       controller.signal,
     );

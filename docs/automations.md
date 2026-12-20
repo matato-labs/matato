@@ -3,6 +3,14 @@
 Use an [existing bot](getting-started.md) without a channel for tests. A schedule starts
 an independent run. A webhook queues a message in the bot's standing conversation.
 
+## Update saved instructions after an MCP upgrade
+
+Matato now accepts only snake_case tool names. Before the next run, check saved
+scheduled prompts, webhook instructions, and bot instructions. Replace old tool
+names such as `messageSend` with `message_send`. Keep argument names and values
+unchanged. Matato does not rewrite saved text. External MCP clients must refresh
+`tools/list` and update any hard-coded names. Old names return `Unknown tool.`
+
 ## Schedule a weekday check
 
 1. Check **Timezone** in Settings. The scheduler uses this setting, not the browser timezone.

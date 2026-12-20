@@ -8,7 +8,7 @@ import { message, type McpTool } from './types.ts';
 const statusSchema = Type.Object(
   {
     id: Type.Optional(
-      Type.Integer({ minimum: 1, description: 'Delivery receipt ID from channelAction.' }),
+      Type.Integer({ minimum: 1, description: 'Delivery receipt ID from channel_action.' }),
     ),
   },
   { additionalProperties: false },
@@ -62,10 +62,10 @@ const receiptSchema = Type.Object(
 
 export const channelTools: Array<McpTool> = [
   {
-    name: 'channelStatus',
+    name: 'channel_status',
     label: 'Channel status',
     description:
-      "Read this session's channel binding, explicit destination (to resolve 'here') and supported native actions, or a native delivery receipt's state by id. Requires a bound session; use messageDestinations and messageSend for explicit sending from any session.",
+      "Read this session's channel binding, explicit destination (to resolve 'here') and supported native actions, or a native delivery receipt's state by id. Requires a bound session; use message_destinations and message_send for explicit sending from any session.",
     parameters: statusSchema,
     execute: ({ id }, ctx) =>
       apiResult(
@@ -75,10 +75,10 @@ export const channelTools: Array<McpTool> = [
       ),
   },
   {
-    name: 'channelAction',
+    name: 'channel_action',
     label: 'Channel action',
     description:
-      "Native platform actions only in this session's exact host-derived binding. Check channelStatus for configured action names first. send/edit require text; edit/pin/unpin/delete_message/create_thread require external_message_key; create_thread also requires name; member_info requires member_id; search_members requires query; add_role/remove_role require member_id and role_id. Omit fields unrelated to the selected action. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
+      "Native platform actions only in this session's exact host-derived binding. Check channel_status for configured action names first. send/edit require text; edit/pin/unpin/delete_message/create_thread require external_message_key; create_thread also requires name; member_info requires member_id; search_members requires query; add_role/remove_role require member_id and role_id. Omit fields unrelated to the selected action. list_guilds and list_channels return only the bound guild/channel; members and roles are policy-scoped. REST mutations require configured permission and return admission receipts, not proof of delivery. Never supply a destination, guild, token, URL or filesystem path. No automatic retries; inspect status after ambiguity.",
     parameters: actionSchema,
     execute: async (args, ctx) => {
       if (
@@ -95,7 +95,7 @@ export const channelTools: Array<McpTool> = [
     },
   },
   {
-    name: 'messageDestinations',
+    name: 'message_destinations',
     label: 'Message destinations',
     description:
       'Discover verified, server-allowlisted destinations for explicit sending. Returns connection_id, provider, label, channel_key, guild_key and thread_key. Requires an active bot session, but no channel binding. Resolve ambiguity with the user; never guess IDs or omit a selected thread.',
@@ -103,19 +103,19 @@ export const channelTools: Array<McpTool> = [
     execute: (_, ctx) => apiResult(ctx, 'GET', 'internal/message-destinations'),
   },
   {
-    name: 'messageSend',
+    name: 'message_send',
     label: 'Send message',
     description:
-      'Send text to an explicit verified destination from messageDestinations or channelStatus. Works in bot conversations with bridge credentials. Channel bots automatically deliver ordinary assistant replies and automation output to their bound target; do not use this tool to duplicate that output. Use explicit sends only when requested for a different destination. Preserve connection/channel/guild/thread fields exactly. Returns {id,state}, an admission receipt, not proof of delivery; the tool result is not auto-forwarded. The MCP client and request ID supply request identity; never invent a request key. No automatic retries. After ambiguity inspect messageStatus with the known receipt ID; otherwise reconcile before sending again, since a new tool call can duplicate delivery.',
+      'Send text to an explicit verified destination from message_destinations or channel_status. Works in bot conversations with bridge credentials. Channel bots automatically deliver ordinary assistant replies and automation output to their bound target; do not use this tool to duplicate that output. Use explicit sends only when requested for a different destination. Preserve connection/channel/guild/thread fields exactly. Returns {id,state}, an admission receipt, not proof of delivery; the tool result is not auto-forwarded. The MCP client and request ID supply request identity; never invent a request key. No automatic retries. After ambiguity inspect message_status with the known receipt ID; otherwise reconcile before sending again, since a new tool call can duplicate delivery.',
     parameters: sendSchema,
     execute: (args, ctx) =>
       apiResult(ctx, 'POST', 'internal/message-send', { ...args, request_key: ctx.requestId }),
   },
   {
-    name: 'messageStatus',
+    name: 'message_status',
     label: 'Message status',
     description:
-      'Read an explicit message delivery receipt {id,state} by ID from messageSend. Use the bot session that sent the message. Uncertain means delivery may have occurred, not permission to retry.',
+      'Read an explicit message delivery receipt {id,state} by ID from message_send. Use the bot session that sent the message. Uncertain means delivery may have occurred, not permission to retry.',
     parameters: receiptSchema,
     execute: ({ id }, ctx) => apiResult(ctx, 'GET', `internal/message-status?id=${id}`),
   },

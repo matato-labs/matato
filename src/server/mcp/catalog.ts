@@ -10,7 +10,7 @@ import { message, type McpTool } from './types.ts';
 import { webhookTools } from './webhookTools.ts';
 
 const secret: McpTool = {
-  name: 'getSecret',
+  name: 'get_secret',
   label: 'Get secret',
   description:
     'Read one native-store secret by exact key. The full plaintext value enters model context and may persist in transcripts. Do not repeat the value in user replies. No secret listing is available.',

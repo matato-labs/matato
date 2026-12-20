@@ -122,7 +122,7 @@ const preference = (color: string) =>
   '# Smoke memory\nFavorite color: ' + color + '\nKeep this fact.\n';
 
 When('the bot stores a color preference', async function (this: MemoryWorld) {
-  await callLocal(this.fixture.root, 'memoryMutate', {
+  await callLocal(this.fixture.root, 'memory_mutate', {
     path: smoke,
     oldText: '',
     newText: preference('blue'),
@@ -137,7 +137,7 @@ Then(
 );
 
 When('the bot changes the preference to green', async function (this: MemoryWorld) {
-  await callLocal(this.fixture.root, 'memoryMutate', {
+  await callLocal(this.fixture.root, 'memory_mutate', {
     path: smoke,
     oldText: 'Favorite color: blue',
     newText: 'Favorite color: green',
@@ -145,7 +145,7 @@ When('the bot changes the preference to green', async function (this: MemoryWorl
 });
 
 When('the bot forgets the entire memory', async function (this: MemoryWorld) {
-  await callLocal(this.fixture.root, 'memoryMutate', {
+  await callLocal(this.fixture.root, 'memory_mutate', {
     path: smoke,
     oldText: preference('green'),
     newText: '',

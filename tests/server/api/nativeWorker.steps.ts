@@ -31,7 +31,7 @@ function nextAction(turn: number, request: ModelRequest) {
     }
     case 2:
       return {
-        name: 'automationCreate',
+        name: 'automation_create',
         args: {
           job_name: 'Daily check',
           schedule: '0 9 * * *',
@@ -41,7 +41,7 @@ function nextAction(turn: number, request: ModelRequest) {
       };
     case 3: {
       const { automation } = JSON.parse(last.content) as { automation: { id: number } };
-      return { name: 'automationUpdate', args: { id: automation.id, job_name: 'Revised check' } };
+      return { name: 'automation_update', args: { id: automation.id, job_name: 'Revised check' } };
     }
     default:
       return;
