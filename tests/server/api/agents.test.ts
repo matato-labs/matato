@@ -6,154 +6,156 @@ import type {
 } from '../../../src/shared/apiTypes.ts';
 import { createConversation, test } from '../../support/fixtures.ts';
 
-test.concurrent('bot edits, categories, and main-bot settings survive restart and reach Pi', async ({
-  bed,
-  expect,
-}) => {
-  // Given a legacy avatar and conversation created through the public API.
-  const { agent } = await bed.json<{ agent: Agent }>('/api/ui/agents', {
-    method: 'POST',
-    json: {
-      name: 'Travel planner',
-      role: '  Trip Advisor  ',
-      instructions: 'Plan trips.',
-      avatar_ref: '旅A2',
-    },
-  });
-  const { session } = await bed.json<{ session: SessionRecord }>('/api/ui/sessions', {
-    method: 'POST',
-    json: { agent_id: agent.id },
-  });
-  expect(agent.avatar_ref).toBe('旅A2');
-  expect(
-    (
-      await bed.request(`/api/ui/agents/${agent.id}`, {
-        method: 'PATCH',
-        json: { instructions: 'Keep the legacy avatar.' },
-      })
-    ).status,
-  ).toBe(200);
-  await bed.restart();
-  expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
-    expect.objectContaining({
-      id: agent.id,
-      role: 'Trip Advisor',
-      avatar_ref: '旅A2',
-      instructions: 'Keep the legacy avatar.',
-    }),
-  ]);
+// Four backend restarts and two Pi launches can exceed the default timeout on CI.
+test.concurrent(
+  'bot edits, categories, and main-bot settings survive restart and reach Pi',
+  { timeout: 20_000 },
+  async ({ bed, expect }) => {
+    // Given a legacy avatar and conversation created through the public API.
+    const { agent } = await bed.json<{ agent: Agent }>('/api/ui/agents', {
+      method: 'POST',
+      json: {
+        name: 'Travel planner',
+        role: '  Trip Advisor  ',
+        instructions: 'Plan trips.',
+        avatar_ref: '旅A2',
+      },
+    });
+    const { session } = await bed.json<{ session: SessionRecord }>('/api/ui/sessions', {
+      method: 'POST',
+      json: { agent_id: agent.id },
+    });
+    expect(agent.avatar_ref).toBe('旅A2');
+    expect(
+      (
+        await bed.request(`/api/ui/agents/${agent.id}`, {
+          method: 'PATCH',
+          json: { instructions: 'Keep the legacy avatar.' },
+        })
+      ).status,
+    ).toBe(200);
+    await bed.restart();
+    expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
+      expect.objectContaining({
+        id: agent.id,
+        role: 'Trip Advisor',
+        avatar_ref: '旅A2',
+        instructions: 'Keep the legacy avatar.',
+      }),
+    ]);
 
-  // Given workspace defaults.
-  const { group } = await bed.json<{ group: BotGroup }>('/api/ui/bot-groups', {
-    method: 'POST',
-    json: { name: '  Travel  ' },
-  });
-  expect(
-    (
-      await bed.request('/api/ui/settings', {
-        method: 'PATCH',
-        json: { model: 'mock/default', thinking_level: 'off' },
-      })
-    ).status,
-  ).toBe(204);
-  const edits = {
-    name: '  Berlin guide  ',
-    role: 'Local Guide',
-    avatar_ref: 'image:9:teal',
-    instructions: 'Use local transit.',
-    model: '  mock/travel  ',
-    thinking_level: 'high',
-    bot_group_id: group.id,
-    is_main: true,
-  };
+    // Given workspace defaults.
+    const { group } = await bed.json<{ group: BotGroup }>('/api/ui/bot-groups', {
+      method: 'POST',
+      json: { name: '  Travel  ' },
+    });
+    expect(
+      (
+        await bed.request('/api/ui/settings', {
+          method: 'PATCH',
+          json: { model: 'mock/default', thinking_level: 'off' },
+        })
+      ).status,
+    ).toBe(204);
+    const edits = {
+      name: '  Berlin guide  ',
+      role: 'Local Guide',
+      avatar_ref: 'image:9:teal',
+      instructions: 'Use local transit.',
+      model: '  mock/travel  ',
+      thinking_level: 'high',
+      bot_group_id: group.id,
+      is_main: true,
+    };
 
-  // Placeholder selections remain valid before choosing the supplied artwork.
-  const { agent: legacy } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
-    method: 'PATCH',
-    json: { avatar_ref: 'abstract:9:teal' },
-  });
-  expect(legacy.avatar_ref).toBe('abstract:9:teal');
-  await bed.restart();
-  expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
-    expect.objectContaining({ id: agent.id, avatar_ref: 'abstract:9:teal' }),
-  ]);
+    // Placeholder selections remain valid before choosing the supplied artwork.
+    const { agent: legacy } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+      method: 'PATCH',
+      json: { avatar_ref: 'abstract:9:teal' },
+    });
+    expect(legacy.avatar_ref).toBe('abstract:9:teal');
+    await bed.restart();
+    expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
+      expect.objectContaining({ id: agent.id, avatar_ref: 'abstract:9:teal' }),
+    ]);
 
-  const { agent: retired } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
-    method: 'PATCH',
-    json: { avatar_ref: 'image:12' },
-  });
-  expect(retired.avatar_ref).toBe('image:12');
+    const { agent: retired } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+      method: 'PATCH',
+      json: { avatar_ref: 'image:12' },
+    });
+    expect(retired.avatar_ref).toBe('image:12');
 
-  // When the owner edits the bot and restarts the backend.
-  const { agent: edited } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
-    method: 'PATCH',
-    json: edits,
-  });
-  await bed.restart();
-  const { agents } = await bed.json<{ agents: Array<Agent> }>('/api/ui/agents');
-  const { groups } = await bed.json<{ groups: Array<BotGroup> }>('/api/ui/bot-groups');
-  const opened = await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' });
+    // When the owner edits the bot and restarts the backend.
+    const { agent: edited } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+      method: 'PATCH',
+      json: edits,
+    });
+    await bed.restart();
+    const { agents } = await bed.json<{ agents: Array<Agent> }>('/api/ui/agents');
+    const { groups } = await bed.json<{ groups: Array<BotGroup> }>('/api/ui/bot-groups');
+    const opened = await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' });
 
-  // Then the normalized configuration persists and starts a real worker with the overrides.
-  expect(edited).toMatchObject({ ...edits, name: 'Berlin guide', model: 'mock/travel' });
-  expect(agents).toEqual([expect.objectContaining(edited)]);
-  expect(groups).toEqual([{ id: group.id, name: 'Travel' }]);
-  expect(opened.status).toBe(204);
-  const start = bed.pi.records().find((record) => record.type === 'start');
-  expect(start).toMatchObject({
-    args: expect.arrayContaining([
-      '--model',
-      'mock/travel',
-      '--thinking',
-      'high',
-      expect.stringContaining('Agent Berlin guide:\nUse local transit.'),
-    ]),
-  });
+    // Then the normalized configuration persists and starts a real worker with the overrides.
+    expect(edited).toMatchObject({ ...edits, name: 'Berlin guide', model: 'mock/travel' });
+    expect(agents).toEqual([expect.objectContaining(edited)]);
+    expect(groups).toEqual([{ id: group.id, name: 'Travel' }]);
+    expect(opened.status).toBe(204);
+    const start = bed.pi.records().find((record) => record.type === 'start');
+    expect(start).toMatchObject({
+      args: expect.arrayContaining([
+        '--model',
+        'mock/travel',
+        '--thinking',
+        'high',
+        expect.stringContaining('Agent Berlin guide:\nUse local transit.'),
+      ]),
+    });
 
-  // When optional overrides and organization are cleared, omitted instructions remain intact.
-  const { agent: cleared } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
-    method: 'PATCH',
-    json: {
-      role: ' ',
+    // When optional overrides and organization are cleared, omitted instructions remain intact.
+    const { agent: cleared } = await bed.json<{ agent: Agent }>(`/api/ui/agents/${agent.id}`, {
+      method: 'PATCH',
+      json: {
+        role: ' ',
+        avatar_ref: null,
+        model: ' ',
+        thinking_level: null,
+        bot_group_id: null,
+        is_main: false,
+      },
+    });
+    await bed.restart();
+    expect(
+      (await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' })).status,
+    ).toBe(204);
+
+    // Then new workers inherit defaults, without changing the canonical conversation.
+    expect(cleared).toMatchObject({
+      name: 'Berlin guide',
+      instructions: edits.instructions,
+      role: null,
       avatar_ref: null,
-      model: ' ',
+      model: null,
       thinking_level: null,
       bot_group_id: null,
       is_main: false,
-    },
-  });
-  await bed.restart();
-  expect(
-    (await bed.request(`/api/ui/sessions/${session.id}/open`, { method: 'POST' })).status,
-  ).toBe(204);
-
-  // Then new workers inherit defaults, without changing the canonical conversation.
-  expect(cleared).toMatchObject({
-    name: 'Berlin guide',
-    instructions: edits.instructions,
-    role: null,
-    avatar_ref: null,
-    model: null,
-    thinking_level: null,
-    bot_group_id: null,
-    is_main: false,
-  });
-  expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
-    expect.objectContaining(cleared),
-  ]);
-  expect(
-    (await bed.json<{ configuration: Configuration }>('/api/ui/settings')).configuration,
-  ).toMatchObject({ model: 'mock/default', thinking_level: 'off' });
-  const starts = bed.pi.records().filter((record) => record.type === 'start');
-  expect(starts.at(-1)).toMatchObject({
-    args: expect.arrayContaining(['--model', 'mock/default', '--thinking', 'off']),
-  });
-  const { session: reused } = await bed.json<{ session: { id: string } }>('/api/ui/sessions', {
-    method: 'POST',
-    json: { agent_id: agent.id },
-  });
-  expect(reused.id).toBe(session.id);
-});
+    });
+    expect((await bed.json<{ agents: Array<Agent> }>('/api/ui/agents')).agents).toEqual([
+      expect.objectContaining(cleared),
+    ]);
+    expect(
+      (await bed.json<{ configuration: Configuration }>('/api/ui/settings')).configuration,
+    ).toMatchObject({ model: 'mock/default', thinking_level: 'off' });
+    const starts = bed.pi.records().filter((record) => record.type === 'start');
+    expect(starts.at(-1)).toMatchObject({
+      args: expect.arrayContaining(['--model', 'mock/default', '--thinking', 'off']),
+    });
+    const { session: reused } = await bed.json<{ session: { id: string } }>('/api/ui/sessions', {
+      method: 'POST',
+      json: { agent_id: agent.id },
+    });
+    expect(reused.id).toBe(session.id);
+  },
+);
 
 test.concurrent('invalid bot and category changes leave the saved configuration unchanged', async ({
   bed,
