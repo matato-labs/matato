@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
@@ -16,20 +16,10 @@ Given('an empty home for application data', function (this: Scenario) {
   this.applicationHome = mkdtempSync(join(tmpdir(), 'matato-paths-'));
 });
 
-Given('an existing directory at {string}', function (this: Scenario, relativePath: string) {
-  mkdirSync(join(this.applicationHome!, relativePath), { recursive: true });
-});
-
-Given('an existing database at {string}', function (this: Scenario, relativePath: string) {
-  const database = join(this.applicationHome!, relativePath);
-  mkdirSync(dirname(database), { recursive: true });
-  writeFileSync(database, '');
-});
-
-function resolvePaths(home: string, dataDirectory?: string) {
+function resolvePaths(home: string, environment: string, dataDirectory?: string) {
   const { HOME, NODE_ENV } = process.env;
   process.env.HOME = home;
-  process.env.NODE_ENV = 'test';
+  process.env.NODE_ENV = environment;
 
   try {
     return applicationPaths({ dataDirectory });
@@ -41,28 +31,30 @@ function resolvePaths(home: string, dataDirectory?: string) {
   }
 }
 
-When('Matato resolves its default data paths', function (this: Scenario) {
-  this.applicationPaths = resolvePaths(this.applicationHome!);
-});
+When(
+  'Matato resolves its default data paths in {string}',
+  function (this: Scenario, environment: string) {
+    this.applicationPaths = resolvePaths(this.applicationHome!, environment);
+  },
+);
 
 When(
   'Matato resolves its data paths for {string}',
   function (this: Scenario, relativePath: string) {
     this.applicationPaths = resolvePaths(
       this.applicationHome!,
+      'PROD',
       join(this.applicationHome!, relativePath),
     );
   },
 );
 
-Then(
-  'Matato uses {string} with database {string}',
-  function (this: Scenario, folder: string, file: string) {
-    const data = join(this.applicationHome!, folder);
-    assert.equal(this.applicationPaths?.data, data);
-    assert.equal(this.applicationPaths?.database, join(data, file));
-  },
-);
+Then('Matato uses {string} for data and workspace', function (this: Scenario, folder: string) {
+  const data = join(this.applicationHome!, folder);
+  assert.equal(this.applicationPaths?.data, data);
+  assert.equal(this.applicationPaths?.workspace, join(data, 'workspace'));
+  assert.equal(this.applicationPaths?.database, join(data, 'matato.sqlite3'));
+});
 
 After(function (this: Scenario) {
   if (this.applicationHome) rmSync(this.applicationHome, { recursive: true, force: true });

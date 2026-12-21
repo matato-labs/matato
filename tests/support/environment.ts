@@ -16,7 +16,6 @@ export function createEnvironment(root: string, path: string): NodeJS.ProcessEnv
     NODE_ENV: 'test',
     OTEL_ENDPOINT: '',
     MATATO_EXTERNAL_ORIGIN: undefined,
-    MATATO_PI_EXTERNAL_ORIGIN: undefined,
     DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(root, 'no-secret-service')}`,
     TZ: 'UTC',
   };
