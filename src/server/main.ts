@@ -2,7 +2,7 @@ import { createApplication } from './bootstrap.ts';
 
 const application = createApplication({
   port: Number(process.env.PORT ?? 4000),
-  externalOrigin: process.env.MATATO_EXTERNAL_ORIGIN ?? process.env.MATATO_PI_EXTERNAL_ORIGIN,
+  externalOrigin: process.env.MATATO_EXTERNAL_ORIGIN,
 });
 let closing = false;
 let shutdownRequested = false;

@@ -1,6 +1,5 @@
 import { app, BrowserWindow, Menu, dialog } from 'electron';
 
-import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,9 +12,7 @@ import { registerWorkspaceIpc } from './workspaceIpc.ts';
 import { WorkspaceWindow } from './workspaceWindow.ts';
 
 const directory = dirname(fileURLToPath(import.meta.url));
-const previousUserData = join(app.getPath('appData'), 'Matato Pi');
-if (!existsSync(app.getPath('userData')) && existsSync(previousUserData))
-  app.setPath('userData', previousUserData);
+
 let application: ReturnType<typeof createApplication> | undefined;
 let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>>;
 let connections: RemoteConnections;
@@ -133,7 +130,7 @@ async function startDesktop() {
   if (process.argv.includes('--tailscale')) configureTailscale();
   application = createApplication({
     port: Number(process.env.PORT ?? 4000),
-    externalOrigin: process.env.MATATO_EXTERNAL_ORIGIN ?? process.env.MATATO_PI_EXTERNAL_ORIGIN,
+    externalOrigin: process.env.MATATO_EXTERNAL_ORIGIN,
   });
   backend = await application.start();
   if (shutdownRequested) return;

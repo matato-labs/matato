@@ -16,7 +16,7 @@ function isTheme(value: string | null): value is Theme {
 
 function storedTheme(): Theme {
   try {
-    const value = localStorage.getItem(storageKey) ?? localStorage.getItem('matato-pi-theme');
+    const value = localStorage.getItem(storageKey);
 
     return isTheme(value) ? value : 'light';
   } catch {

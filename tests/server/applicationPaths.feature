@@ -1,18 +1,15 @@
 Feature: Matato data paths
-  Scenario: A new installation uses the Matato data paths
+  Scenario Outline: Production and development use separate data directories
     Given an empty home for application data
-    When Matato resolves its default data paths
-    Then Matato uses ".config/matato-dev" with database "matato.sqlite3"
+    When Matato resolves its default data paths in "<environment>"
+    Then Matato uses "<directory>" for data and workspace
 
-  Scenario: An upgrade reuses the existing workspace and database
-    Given an empty home for application data
-    And an existing database at ".config/matato-pi-dev/matato-pi.sqlite3"
-    And an existing directory at ".config/matato-dev"
-    When Matato resolves its default data paths
-    Then Matato uses ".config/matato-pi-dev" with database "matato-pi.sqlite3"
+    Examples:
+      | environment | directory          |
+      | PROD        | .config/matato     |
+      | test        | .config/matato-dev |
 
-  Scenario: A custom data directory retains its existing database
+  Scenario: A custom directory contains the database and workspace
     Given an empty home for application data
-    And an existing database at "custom/matato-pi.sqlite3"
     When Matato resolves its data paths for "custom"
-    Then Matato uses "custom" with database "matato-pi.sqlite3"
+    Then Matato uses "custom" for data and workspace
