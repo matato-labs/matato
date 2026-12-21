@@ -6,7 +6,7 @@ Feature: Dictate a draft and listen to a reply without a call
   Scenario: Dictate preserves the original recording for file transcription
     When I dictate a single WebM recording
     Then the file transcription model receives the recording and returns editable text
-    And Luna proofreads only the transcript with reasoning disabled
+    And Pi proofreads only the transcript with Luna thinking off
     And the speaker does not connect
 
   Scenario Outline: Dictate keeps the original text if proofreading fails
@@ -17,6 +17,7 @@ Feature: Dictate a draft and listen to a reply without a call
     Examples:
       | result     |
       | incomplete |
+      | wrong model |
       | refusal    |
       | empty      |
       | error      |
