@@ -112,7 +112,10 @@ export class SessionTurnDispatcher {
       await this.service.prepareTurn(id, next.input);
       this.service.profileFor(this.service.required(id));
     } catch (error) {
-      this.admissionFailed(next, error instanceof Error ? error.message : 'Pi failed to start');
+      this.admissionFailed(
+        next,
+        error instanceof Error ? error.message : 'Harness failed to start',
+      );
 
       return;
     }
@@ -225,7 +228,7 @@ export class SessionTurnDispatcher {
       if (!this.service.stopping.has(turn.session_id))
         this.service.changeTurn(turn.id, {
           status: 'uncertain',
-          error: error instanceof Error ? error.message : 'Pi delivery is uncertain',
+          error: error instanceof Error ? error.message : 'Harness delivery is uncertain',
         });
     }
   };
@@ -246,7 +249,7 @@ export class SessionTurnDispatcher {
 
     const error = response.success
       ? 'Prompt was handled without executing an agent turn'
-      : (response.error ?? 'Pi rejected the command');
+      : (response.error ?? 'Harness rejected the command');
 
     this.service.changeTurn(turn.id, { status: 'failed', response, error });
     if (runtime.turnId === turn.id) runtime.turnId = null;

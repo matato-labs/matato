@@ -47,8 +47,8 @@ export type {
   SessionsRepository,
   TranscriptsPort,
   RuntimeStart,
-  PiRuntime,
-  PiPort,
+  HarnessRuntime,
+  HarnessPort,
   SessionsDependencies,
   CreateSessionOptions,
   RegisterSession,
@@ -266,7 +266,7 @@ function runtimeApi(service: SessionsService) {
     /**
      * Read runtime or discovery models and retain a missing current selection.
      * @param id - The optional session ID used for runtime discovery.
-     * @param current - The optional current model to retain in the result.
+     * @param harness - The optional harness to preview outside a session.
      * @returns The available model catalog.
      * @throws An error if closed or model discovery fails.
      */

@@ -11,7 +11,7 @@ import {
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 
 import { ApiError } from '../apiRequest.ts';
-import { type Model } from '../apiTypes.ts';
+import { thinkingLevels, type Model } from '../apiTypes.ts';
 import { useChatError, useReportedError } from './chatError.tsx';
 import { Action, ActionLink } from './actions.tsx';
 
@@ -235,6 +235,14 @@ export function Field({
       )}
     </div>
   );
+}
+
+/** Fall back to the catalog's default model when the selection is inherited. */
+export function modelThinkingLevels(models: Array<Model>, model: string | null) {
+  const selected = models.find((entry) =>
+    model ? `${entry.provider}/${entry.id}` === model : entry.isDefault,
+  );
+  return selected?.thinking_levels?.length ? selected.thinking_levels : thinkingLevels;
 }
 
 /**

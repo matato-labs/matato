@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import {
+  appendFileSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { After, Given, Then, When } from '@cucumber/cucumber';
+
+import { createHarness } from '../../src/harness/index.ts';
+import { startApplication } from '../../src/server/bootstrap.ts';
+import type { Harness } from '../../src/domain/settings/index.ts';
+
+type Workspace = {
+  root: string;
+  app: Awaited<ReturnType<typeof startApplication>>;
+  id: string;
+};
+
+const worker = `
+const send = record => console.log(JSON.stringify(record));
+const threadId = 'local';
+const turn = {id:'turn', status:'completed'};
+let restored = false;
+require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+  const {id,method,params,type} = JSON.parse(line);
+  const reply = result => send({id,result});
+  if (type === 'get_available_models') return send({type:'response',id,command:type,success:true,data:{models:[{provider:'pi-test',id:'pi'}]}});
+  if (type === 'get_state') return send({type:'response',id,command:type,success:true,data:{model:{provider:'pi-test',id:'active'}}});
+  if (type === 'get_commands' || type === 'get_available_thinking_levels' || type === 'get_messages')
+    return send({type:'response',id,command:type,success:true,data:{}});
+  if (method === 'initialize') reply({});
+  if (method === 'thread/start' && params.model === 'test' && params.ephemeral) reply({thread:{id:threadId},model:'test'});
+  if (method === 'model/list') reply({data:[
+    {model:'native',isDefault:true},
+    {model:'test',supportedReasoningEfforts:[{reasoningEffort:'high'}]}
+  ]});
+  if (method === 'thread/inject_items') {
+    require('node:fs').writeFileSync('injected.json', JSON.stringify(params.items));
+    restored = params.items.length === 2 && params.items[1].content[0].text === 'First reply';
+    reply({});
+  }
+  if (method !== 'turn/start') return;
+  if (params.effort !== 'high' || params.model !== 'test') process.exit(1);
+  reply({turn});
+  const item = {id:'answer',type:'agentMessage',text:restored ? 'Restored reply' : 'First reply'};
+  send({method:'item/completed',params:{threadId,item}});
+  send({method:'turn/completed',params:{threadId,turn}});
+});`;
+
+Given<Workspace>('a workspace with Pi and Codex workers', async function () {
+  this.root = mkdtempSync(join(tmpdir(), 'harness-'));
+  const uiDirectory = join(this.root, 'ui');
+  mkdirSync(uiDirectory);
+  writeFileSync(join(uiDirectory, 'index.html'), '<!doctype html>');
+
+  const selected = (): Harness => this.app.services.settings.get().harness;
+  const pi = createHarness(selected, {
+    workingDirectory: this.root,
+    executable: process.execPath,
+    executableArgs: ['-e', worker, '--'],
+  });
+
+  this.app = await startApplication({
+    port: 0,
+    dataDirectory: this.root,
+    uiDirectory,
+    startWorkers: false,
+    pi,
+  });
+  this.app.services.sessions.start();
+});
+
+After<Workspace>({ tags: '@harnessWorkspace' }, async function () {
+  await this.app?.close();
+  if (this.root) rmSync(this.root, { recursive: true, force: true });
+});
+
+Then<Workspace>('previewing Codex models leaves Pi active', async function () {
+  const { sessions } = this.app.services;
+  assert.equal((await sessions.availableModels(undefined, 'codex'))[0].provider, 'codex');
+  assert.equal((await sessions.availableModels())[0].provider, 'pi-test');
+});
+
+When<Workspace>('I start a conversation with the Codex workspace default', async function () {
+  const { settings, agents, sessions } = this.app.services;
+  settings.update({ harness: 'codex', model: 'codex/test' });
+  this.id = (await sessions.createForAgent(agents.create({ name: 'Tester' }).id)).id;
+  await sessions.open(this.id);
+});
+
+Then<Workspace>(
+  'the bot catalog defaults to {string} and the Codex preview defaults to {string}',
+  async function (bot: string, preview: string) {
+    for (const [query, expected] of [
+      ['', bot],
+      ['?harness=codex', preview],
+    ]) {
+      const response = await fetch(new URL('/api/ui/models' + query, this.app.url));
+      assert.equal(response.status, 200);
+      const { models }: { models: Array<{ id: string; isDefault?: boolean }> } =
+        await response.json();
+      assert.deepEqual(
+        models.filter((model) => model.isDefault).map((model) => model.id),
+        [expected],
+      );
+    }
+  },
+);
+
+When<Workspace>('I change the workspace default to Pi during that conversation', function () {
+  this.app.services.settings.update({ harness: 'pi' });
+});
+
+async function reply({ app, id }: Workspace, expected: string) {
+  const { sessions, subscribeCompletions } = app.services;
+  let unsubscribe: () => void = () => {};
+  const complete = new Promise<void>((resolve) => {
+    unsubscribe = subscribeCompletions(() => resolve());
+  });
+  try {
+    await sessions.submitWebPrompt(id, 'Hello', 'prompt');
+    await complete;
+    assert.deepEqual(sessions.snapshot(id).view.messages.at(-1)?.content, [
+      { type: 'text', text: expected },
+    ]);
+  } finally {
+    unsubscribe();
+  }
+}
+
+Then<Workspace>('the live worker still completes a Codex turn', async function () {
+  await reply(this, 'First reply');
+});
+
+Then<Workspace>('the stopped conversation retains the Codex reply', async function () {
+  const { sessions } = this.app.services;
+  await sessions.stop(this.id);
+  assert.equal(sessions.snapshot(this.id).view.messages.length, 2);
+});
+
+Then<Workspace>('reopening with Codex restores the exchange to the new thread', async function () {
+  this.app.services.settings.update({ harness: 'codex', model: 'codex/test' });
+  await reply(this, 'Restored reply');
+});
+
+Then<Workspace>(
+  'requesting models reopens the conversation with only Pi models',
+  async function () {
+    const url = new URL('/api/ui/models', this.app.url);
+    url.searchParams.set('session_id', this.id);
+
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      models: [
+        { provider: 'pi-test', id: 'active' },
+        { provider: 'pi-test', id: 'pi' },
+      ],
+      thinking_levels: [],
+    });
+  },
+);
+
+const promptText = 'a'.repeat(30_000) + 'end of prompt';
+const replyText = 'b'.repeat(30_000) + 'end of reply';
+
+When<Workspace>(
+  'I reopen a transcript with long messages and a discarded reply',
+  async function () {
+    const { sessions } = this.app.services;
+    await sessions.stop(this.id);
+    const path = sessions.snapshot(this.id).view.session_file;
+    assert.ok(path);
+
+    const content = [
+      { type: 'text', text: promptText },
+      { type: 'image', mimeType: 'image/png', data: 'AA==' },
+    ];
+    const entries = [
+      { id: 'prompt', parentId: null, message: { role: 'user', content } },
+      { id: 'other', parentId: 'prompt', message: { role: 'assistant', content: 'Discarded' } },
+      { id: 'tool', parentId: 'prompt', message: { role: 'toolResult', content: 'Tool output' } },
+      { id: 'reply', parentId: 'tool', message: { role: 'assistant', content: replyText } },
+    ];
+
+    for (const entry of entries)
+      appendFileSync(path, JSON.stringify({ type: 'message', ...entry }) + '\n');
+    await sessions.open(this.id);
+  },
+);
+
+Then<Workspace>('Codex receives only the complete text from the active branch', function () {
+  assert.deepEqual(JSON.parse(readFileSync(join(this.root, 'injected.json'), 'utf8')), [
+    { type: 'message', role: 'user', content: [{ type: 'input_text', text: promptText }] },
+    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: replyText }] },
+  ]);
+});
+
+Then<Workspace>('the reopened session still caps the displayed messages', function () {
+  const { messages } = this.app.services.sessions.snapshot(this.id).view;
+  assert.deepEqual(messages[0].content, [{ type: 'text', text: promptText.slice(0, 24_000) }]);
+  assert.equal(messages.at(-1)?.content, replyText.slice(0, 24_000));
+});

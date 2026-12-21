@@ -2,7 +2,12 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 
 import { BrowserService, type BrowserDriver } from '../../src/domain/browser/index.ts';
-import type { PiPort, PiRuntime, RuntimeStart, Session } from '../../src/domain/sessions/index.ts';
+import type {
+  HarnessPort,
+  HarnessRuntime,
+  RuntimeStart,
+  Session,
+} from '../../src/domain/sessions/index.ts';
 import { withBrowserRuntime } from '../../src/server/browserRuntime.ts';
 
 const session: Session = {
@@ -68,7 +73,7 @@ function fixture(launchReady: Promise<void> = Promise.resolve(), available = tru
       return driver;
     },
   });
-  const runtime: PiRuntime = {
+  const runtime: HarnessRuntime = {
     request: async () => ({ type: 'response', success: true }),
     respond: async () => {},
     stop: async () => {
@@ -78,7 +83,7 @@ function fixture(launchReady: Promise<void> = Promise.resolve(), available = tru
       events.push('pi.generation');
     },
   };
-  const pi: PiPort = {
+  const pi: HarnessPort = {
     start: (options) => {
       callbacks.push(options);
       return runtime;
@@ -121,7 +126,7 @@ function fixture(launchReady: Promise<void> = Promise.resolve(), available = tru
 
 type Worker = {
   bed: ReturnType<typeof fixture>;
-  runtime: PiRuntime;
+  runtime: HarnessRuntime;
   token: string;
   before: ReturnType<BrowserService['metadata']>;
   stopped: Promise<void>;

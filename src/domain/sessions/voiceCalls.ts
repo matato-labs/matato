@@ -27,7 +27,7 @@ export interface VoiceCallStore {
 }
 
 const unavailable =
-  'The call ended before Pi could summarize it. Check any unfinished actions before retrying.';
+  'The call ended before the bot could summarize it. Check any unfinished actions before retrying.';
 
 function textOf(message?: Message | null) {
   const content = message?.content;

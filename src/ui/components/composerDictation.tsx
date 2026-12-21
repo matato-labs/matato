@@ -164,7 +164,7 @@ function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
 /** Keep the written draft mounted but out of the call's focus and reading order. */
 export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const bot = name || 'Pi';
+  const bot = name || 'bot';
   const setAlertTarget = useChatErrorTarget();
 
   useLayoutEffect(() => {

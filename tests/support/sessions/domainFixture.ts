@@ -22,7 +22,7 @@ export function createDomainFixture() {
   const sessions = createSessions({
     repository: repositories.sessions,
     transcripts: createTranscripts({ sessionRoot: join(root, 'sessions'), storageRoot: root }),
-    pi,
+    harness: pi,
     getAgent: (id) => sessionAgent(agents, id),
     resolveSettings: () => ({ model: null, thinkingLevel: 'off' }),
   });

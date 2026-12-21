@@ -56,7 +56,7 @@ export class SessionRuntimeController {
     });
 
     if (!response.success)
-      throw new Error(response.error ?? 'Could not load thinking levels from Pi');
+      throw new Error(response.error ?? 'Could not load thinking levels from the harness');
 
     return response.data?.levels ?? ['off' as const];
   };
@@ -312,7 +312,7 @@ export class SessionRuntimeController {
     const response = await runtime.process.request(webCommand(cmd));
 
     if (!response.success) {
-      this.commandError(id, runtime, response.error ?? 'Pi rejected the command');
+      this.commandError(id, runtime, response.error ?? 'Harness rejected the command');
 
       return response;
     }
@@ -355,7 +355,7 @@ export class SessionRuntimeController {
       const response = await runtime.process.request({ type: 'abort' });
 
       if (!response.success) {
-        this.commandError(id, runtime, response.error ?? 'Pi rejected the command');
+        this.commandError(id, runtime, response.error ?? 'Harness rejected the command');
 
         return response;
       }

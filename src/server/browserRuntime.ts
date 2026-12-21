@@ -2,7 +2,12 @@ import { randomBytes } from 'node:crypto';
 
 import { createManagedBrowser } from '../browser/managedBrowser.ts';
 import { BrowserService } from '../domain/browser/index.ts';
-import type { PiPort, PiRuntime, RuntimeStart, Session } from '../domain/sessions/index.ts';
+import type {
+  HarnessPort,
+  HarnessRuntime,
+  RuntimeStart,
+  Session,
+} from '../domain/sessions/index.ts';
 
 export type BrowserRuntimeOptions = {
   workspaceId: string;
@@ -21,19 +26,19 @@ export function createBrowserRuntime(options: BrowserRuntimeOptions): BrowserSer
 
 /** Revoke synchronously, then reap the browser before the existing Pi stop handle. */
 export function withBrowserRuntime(
-  pi: PiPort,
+  harness: HarnessPort,
   browser: BrowserService,
   onError: (error: Error) => void,
-): PiPort {
+): HarnessPort {
   const reportCleanupFailure = () => onError(new Error('Browser cleanup unconfirmed'));
 
-  function start(options: RuntimeStart): PiRuntime {
+  function start(options: RuntimeStart): HarnessRuntime {
     const runtimeGeneration = options.generation;
     browser.track(options.session, runtimeGeneration);
     const revoke = () => browser.revoke(options.session.id, runtimeGeneration);
-    let runtime: PiRuntime;
+    let runtime: HarnessRuntime;
     try {
-      runtime = pi.start({
+      runtime = harness.start({
         ...options,
         onExit: (message) => {
           void revoke().catch(reportCleanupFailure);
@@ -68,12 +73,12 @@ export function withBrowserRuntime(
 
   return {
     start,
-    discoverModels: () => pi.discoverModels(),
+    discoverModels: (preview) => harness.discoverModels(preview),
     close: async () => {
       try {
         await browser.close();
       } finally {
-        await pi.close();
+        await harness.close();
       }
     },
   };

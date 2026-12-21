@@ -15,7 +15,7 @@ import {
 import { createAutomationsService, createAutomationRuntime } from '../domain/automations/index.ts';
 import {
   createSessions,
-  type PiPort,
+  type HarnessPort,
   type PiEvent,
   type Turn,
   type Sessions,
@@ -33,8 +33,8 @@ import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
 import { createNativeSecretStore } from '../storage/nativeSecrets.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
+import { createHarness } from '../harness/index.ts';
 import { correctTranscript } from '../pi/correctTranscript.ts';
-import { createPi } from '../pi/index.ts';
 import {
   botAgents,
   botSessions,
@@ -63,7 +63,7 @@ export interface RuntimeOptions {
    */
   onError(error: Error): void;
   onQuery?: QueryObserver;
-  pi?: PiPort;
+  pi?: HarnessPort;
   providers?: Record<Provider, ChannelProvider>;
   secretStore?: SecretStorePort;
 }
@@ -133,7 +133,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   const { paths, bridge, onError } = options;
   const repositories = createRepositories(database);
   const settings = createSettingsService({ repository: repositories.settings, secretStore });
-  const { browser, pi } = runtimeBrowser(options, repositories, settings);
+  const { browser, harness } = runtimeBrowser(options, repositories, settings);
   const agents = createAgentsService({
     repository: repositories.agents,
     onChanged: () => browser.reconcile(),
@@ -151,7 +151,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
   const sessions = createSessions({
     repository: repositories.sessions,
     transcripts,
-    pi,
+    harness,
     getAgent: (id) => sessionAgent(agents, id),
     resolveSettings: (profile) => {
       const resolved = settings.resolve(profile ?? {});
@@ -241,7 +241,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     database,
     desktopConnections: new RemoteConnections(repositories.desktopConnections),
     scheduler,
-    ...runtimeLifecycle(services, { database, scheduler, pi, channelOutputs }),
+    ...runtimeLifecycle(services, { database, scheduler, harness, channelOutputs }),
   };
 }
 
@@ -266,9 +266,9 @@ function runtimeBrowser(
       );
     },
   });
-  const rawPi =
+  const adapter =
     options.pi ??
-    createPi({
+    createHarness(() => settings.get().harness, {
       workingDirectory: paths.workspace,
       packageRoot: paths.tools,
       memoryDirectory: paths.memory,
@@ -278,7 +278,7 @@ function runtimeBrowser(
       baseUrl: options.baseUrl,
       timezone: () => settings.get().timezone,
     });
-  return { browser, pi: withBrowserRuntime(rawPi, browser, options.onError) };
+  return { browser, harness: withBrowserRuntime(adapter, browser, options.onError) };
 }
 
 function runtimeProviders(onError: RuntimeOptions['onError']): Record<Provider, ChannelProvider> {
@@ -299,12 +299,12 @@ function runtimeLifecycle(
   resources: {
     database: AppDatabase;
     scheduler: ReturnType<typeof createAutomationRuntime>;
-    pi: PiPort;
+    harness: HarnessPort;
     channelOutputs: Set<Promise<void>>;
   },
 ) {
   const { sessions, botMessages, channels, bridge } = services;
-  const { database, scheduler, pi, channelOutputs } = resources;
+  const { database, scheduler, harness, channelOutputs } = resources;
   let closed = false;
 
   return {
@@ -338,7 +338,7 @@ function runtimeLifecycle(
       const sessionsClosed = sessions.close();
       const workers = await Promise.allSettled([
         sessionsClosed,
-        pi.close(),
+        harness.close(),
         channels.stop(),
         botMessages.stop(),
         ingressClosed,

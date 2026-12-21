@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Harness } from '../settings/index.ts';
+
 import { SessionCatalog } from './catalog.ts';
 
 import { rotateSession } from './rotation.ts';
@@ -596,23 +598,22 @@ export class SessionsService {
   /**
    * Read runtime or discovery models and retain a missing current selection.
    * @param id - The optional session ID used for runtime discovery.
-   * @param current - The optional current model to retain in the result.
+   * @param harness - The optional harness to preview outside a session.
    * @returns The available model catalog.
    * @throws An error if closed or model discovery fails.
    */
-  availableModels = async (id?: string, current?: Model | null): Promise<Array<Model>> => {
+  availableModels = async (id?: string, harness?: Harness): Promise<Array<Model>> => {
     this.assertOpen();
 
-    const response = id
-      ? await this.runtimeController.command(id, { type: 'get_available_models' })
-      : null;
+    if (!id) return this.dependencies.harness.discoverModels(harness);
 
-    if (response && !response.success)
-      throw new Error(response.error ?? 'Could not load available models from Pi.');
+    const response = await this.runtimeController.command(id, { type: 'get_available_models' });
 
-    const models = response
-      ? (response.data?.models ?? [])
-      : await this.dependencies.pi.discoverModels();
+    if (!response.success)
+      throw new Error(response.error ?? 'Could not load available models from the harness.');
+
+    const models = response.data?.models ?? [];
+    const current = this.runtimes.get(id)?.view.model;
 
     return current &&
       !models.some((model) => model.id === current.id && model.provider === current.provider)
@@ -666,6 +667,7 @@ export class SessionsService {
 
     const failed = results.find((result) => result.status === 'rejected');
 
-    if (failed?.status === 'rejected') throw new Error('Pi runtime shutdown was not confirmed');
+    if (failed?.status === 'rejected')
+      throw new Error('Harness runtime shutdown was not confirmed');
   };
 }

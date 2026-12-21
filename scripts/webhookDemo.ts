@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Message, PiPort, RpcResponse } from '../src/domain/sessions/index.ts';
+import type { Message, HarnessPort, RpcResponse } from '../src/domain/sessions/index.ts';
 import { startApplication } from '../src/server/bootstrap.ts';
 
 const fixtureReply =
@@ -11,7 +11,7 @@ const models = [
   { provider: 'fixture', id: 'webhook-demo', name: 'TEST DATA fixture (no provider)' },
 ];
 
-const pi: PiPort = {
+const pi: HarnessPort = {
   close: async () => {},
   discoverModels: async () => models,
   start: (options) => {
@@ -100,7 +100,7 @@ try {
   const agent = agents.create({
     name: 'TEST DATA · Deployment bot',
     instructions:
-      'TEST DATA only. This demo uses a deterministic PiPort fixture, not an AI provider.',
+      'TEST DATA only. This demo uses a deterministic HarnessPort fixture, not an AI provider.',
     model: 'fixture/webhook-demo',
   });
   const { webhook, token } = webhooks.create(agent.id, {

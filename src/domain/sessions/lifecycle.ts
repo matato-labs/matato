@@ -5,7 +5,7 @@ import { hydrate, newView } from './state.ts';
 import type {
   AgentProfile,
   PiEvent,
-  PiRuntime,
+  HarnessRuntime,
   RpcData,
   Session,
   SessionsDependencies,
@@ -17,7 +17,7 @@ import type {
 const voiceSettings = { model: 'openai-codex/gpt-6.2-sol', thinkingLevel: 'low' } as const;
 
 export type Runtime = {
-  process: PiRuntime;
+  process: HarnessRuntime;
   generation: string;
   view: SessionView;
   turnId: string | null;
@@ -229,7 +229,7 @@ export class SessionLifecycle {
   ): Runtime {
     const generation = randomUUID();
     let runtime: Runtime;
-    const process = this.dependencies.pi.start({
+    const process = this.dependencies.harness.start({
       session: metadata,
       profile,
       ...(metadata.source === 'voice' ? voiceSettings : this.dependencies.resolveSettings(profile)),
@@ -255,7 +255,7 @@ export class SessionLifecycle {
   private async discover(metadata: Session, runtime: Runtime, saved?: SessionView): Promise<void> {
     const state = await runtime.process.request({ type: 'get_state' });
 
-    if (!state.success) throw new Error(state.error ?? 'Pi failed to start');
+    if (!state.success) throw new Error(state.error ?? 'Harness failed to start');
 
     const discovered = state.data ?? {};
 
@@ -268,7 +268,7 @@ export class SessionLifecycle {
     const messages = await messagesPending;
 
     if (messages && !messages.success)
-      throw new Error(messages.error ?? 'Pi failed to load messages');
+      throw new Error(messages.error ?? 'Harness failed to load messages');
 
     runtime.view = hydrate(runtime.view, saved?.messages ?? messages?.data?.messages ?? [], {
       ...discovered,
@@ -290,21 +290,21 @@ export class SessionLifecycle {
       this.dependencies.transcripts.validate(discovered.sessionFile, metadata.source) !==
         metadata.session_file
     )
-      throw new Error('Pi changed the session transcript identity');
+      throw new Error('Harness changed the session transcript identity');
 
     if (
       discovered.sessionId &&
       metadata.pi_session_id &&
       discovered.sessionId !== metadata.pi_session_id
     )
-      throw new Error('Pi changed the session identity');
+      throw new Error('Harness changed the session identity');
   }
 
   private async discoverCommands(id: string, runtime: Runtime): Promise<void> {
     try {
       const response = await runtime.process.request({ type: 'get_commands' });
 
-      if (!response.success) throw new Error(response.error ?? 'Pi rejected the request');
+      if (!response.success) throw new Error(response.error ?? 'Harness rejected the request');
 
       runtime.view = {
         ...runtime.view,
@@ -313,7 +313,7 @@ export class SessionLifecycle {
       };
       this.hooks.publish(id, { type: 'commands_ready', commands: runtime.view.commands });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Pi did not respond';
+      const message = error instanceof Error ? error.message : 'Harness did not respond';
 
       runtime.view = {
         ...runtime.view,

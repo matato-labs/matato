@@ -1,3 +1,7 @@
+import type { Harness } from '../../shared/apiTypes.ts';
+
+export type { Harness };
+
 export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type ThinkingLevel = (typeof thinkingLevels)[number];
@@ -32,6 +36,7 @@ export class DomainError extends Error {
 
 export type Settings = {
   id: number;
+  harness: Harness;
   model: string | null;
   thinking_level: ThinkingLevel;
   timezone: string;
@@ -42,9 +47,12 @@ export type Settings = {
 
 export type AgentOverridesInput = { model?: string | null; thinking_level?: string | null };
 
-export type SettingsInput = AgentOverridesInput & { timezone?: string | null };
+export type SettingsInput = AgentOverridesInput & {
+  harness?: string;
+  timezone?: string | null;
+};
 
-export type ResolvedSettings = { model: string | null; thinking_level: ThinkingLevel };
+export type ResolvedSettings = Pick<Settings, 'harness' | 'model' | 'thinking_level'>;
 
 export type SecretMetadata = { key: string; updated_at: string };
 
@@ -112,6 +120,25 @@ export function validateOverrides(attributes: AgentOverridesInput, errors: Valid
     errors.thinking_level = ['is invalid'];
 }
 
+function proposedDefaults(attributes: SettingsInput, current: Settings) {
+  const { harness = current.harness } = attributes;
+
+  if (harness !== 'pi' && harness !== 'codex')
+    throw new ValidationError({ harness: ['is invalid'] });
+
+  const previousModel = harness === current.harness ? current.model : null;
+  return {
+    harness,
+    model: attributes.model === undefined ? previousModel : attributes.model?.trim() || null,
+    thinking_level:
+      attributes.thinking_level === undefined ? current.thinking_level : attributes.thinking_level,
+  } as const;
+}
+
+function supportsModel(harness: Harness, model: string): boolean {
+  return harness === 'codex' ? /^codex\/\S+$/.test(model) : !model.startsWith('codex/');
+}
+
 function validateTimezone(
   value: string | null | undefined,
   current: string,
@@ -151,30 +178,26 @@ export function createSettingsService({
 
     /**
      * Validate and persist changed application defaults.
-     * @param attributes - The settings to change; omitted fields retain their values.
+     * @param attributes - The settings to change; switching harness clears an omitted model.
      * @returns The updated settings.
-     * @throws ValidationError if a model, thinking level, or timezone is invalid.
+     * @throws ValidationError if a harness, model, thinking level, or timezone is invalid.
      */
     update(attributes: SettingsInput): Settings {
       const current = repository.get();
-      const next = {
-        model: attributes.model === undefined ? current.model : attributes.model?.trim() || null,
-        thinking_level:
-          attributes.thinking_level === undefined
-            ? current.thinking_level
-            : attributes.thinking_level,
-      };
+      const { harness, ...next } = proposedDefaults(attributes, current);
       const errors: ValidationErrors = {};
       const timezone = validateTimezone(attributes.timezone, current.timezone, errors);
 
       validateOverrides(next, errors);
+      if (next.model && !supportsModel(harness, next.model)) errors.model = ['is invalid'];
       if (!next.thinking_level?.trim()) errors.thinking_level = ["can't be blank"];
 
       if (Object.keys(errors).length || next.thinking_level == null)
         throw new ValidationError(errors);
 
       return repository.update({
-        ...next,
+        harness,
+        model: next.model,
         thinking_level: next.thinking_level as ThinkingLevel,
         timezone,
       });
@@ -183,7 +206,7 @@ export function createSettingsService({
     /**
      * Resolve nullable agent overrides against application defaults.
      * @param overrides - The optional per-agent model and thinking level.
-     * @returns The effective model and thinking level.
+     * @returns The active harness, effective model, and thinking level.
      */
     resolve(
       overrides: { model?: string | null; thinking_level?: ThinkingLevel | null } = {},
@@ -191,7 +214,11 @@ export function createSettingsService({
       const defaults = repository.get();
 
       return {
-        model: overrides.model ?? defaults.model,
+        harness: defaults.harness,
+        model:
+          overrides.model && supportsModel(defaults.harness, overrides.model)
+            ? overrides.model
+            : defaults.model,
         thinking_level: overrides.thinking_level ?? defaults.thinking_level,
       };
     },

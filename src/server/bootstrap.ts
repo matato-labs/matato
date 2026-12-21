@@ -43,7 +43,7 @@ function diagnostics(
     sessions: { total: sessions.length, active },
     database: { status: 'connected', size_bytes: statSync(databasePath).size },
     workers: [
-      { name: 'Pi runtimes', state: 'running', pending: active },
+      { name: 'Agent runtimes', state: 'running', pending: active },
       { name: 'Automations', state: 'running', pending: runtime.scheduler.names().length },
       {
         name: 'Channels',

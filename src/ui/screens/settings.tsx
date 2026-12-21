@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PlugZap, RotateCw, Save, Trash2, X } from 'lucide-react';
 
@@ -11,6 +11,7 @@ import {
   Field,
   Loading,
   ModelOptions,
+  modelThinkingLevels,
   Page,
   useAction,
   useResource,
@@ -32,16 +33,28 @@ import { useInvalidFocus } from '../hooks/useInvalidFocus.ts';
 
 const timezones = Intl.supportedValuesOf('timeZone');
 
+function validHarness(
+  value: DraftValue | undefined,
+): value is Configuration['harness'] | undefined {
+  return value === undefined || value === 'pi' || value === 'codex';
+}
+
+function validModel(value: DraftValue | undefined): value is string | null {
+  return value === null || (typeof value === 'string' && value.length <= 512);
+}
+
 function restoreDefaults(value: DraftValue): Configuration | null {
   if (
     !draftFields(value) ||
-    !(value.model === null || (typeof value.model === 'string' && value.model.length <= 512)) ||
+    !validHarness(value.harness) ||
+    !validModel(value.model) ||
     !thinkingLevels.includes(value.thinking_level as ThinkingLevel) ||
     typeof value.timezone !== 'string' ||
     value.timezone.length > 255
   )
     return null;
   return {
+    harness: value.harness ?? 'pi',
     model: value.model,
     thinking_level: value.thinking_level as ThinkingLevel,
     timezone: value.timezone,
@@ -134,7 +147,7 @@ function GeneralSettings() {
       <NotificationSettings />
       <h2 className="mb-3 text-xl font-semibold">Bot defaults — this workspace</h2>
       <p className="mb-6 text-sm text-muted">
-        Save defaults to apply them to bots in this workspace unless a bot has its own overrides.
+        All bots use the same harness. Bots can override the model and thinking level.
       </p>
       <Feedback error={settings.error} />
       {settings.error && <Action label="Retry" icon={RotateCw} onClick={settings.reload} />}
@@ -151,7 +164,6 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
   const draft = useFormDraft('settings:defaults', initial, restoreDefaults);
   const { value, setValue } = draft;
   useUnsavedFormWarning(draft.dirty && !draft.available);
-  const models = useResource(api.models);
   const action = useAction();
   useInvalidFocus(action.fields, 'project-settings-form');
   if (!draft.ready) return <Loading label="Loading settings draft…" />;
@@ -179,33 +191,32 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           Draft storage is unavailable. Keep this form open until you save.
         </p>
       )}
-      <DefaultsModel
-        value={value}
-        setValue={setValue}
-        models={models}
-        errors={action.fields.model}
-      />
       <Field
-        label="Thinking level"
-        errors={action.fields.thinking_level}
-        hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
+        label="Harness"
+        errors={action.fields.harness}
+        hint="Applies when a conversation starts or reopens. Running conversations keep their current harness."
       >
         <select
-          aria-invalid={!!action.fields.thinking_level}
-          id="configuration-thinking"
-          aria-label="Thinking level"
-          value={value.thinking_level}
-          onChange={(event) =>
-            setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })
-          }
+          id="configuration-harness"
+          aria-label="Harness"
+          value={value.harness ?? 'pi'}
+          disabled={action.pending}
+          onChange={(event) => {
+            const harness = event.target.value === 'codex' ? 'codex' : 'pi';
+            setValue({ ...value, harness, model: null });
+          }}
         >
-          {thinkingLevels.map((level) => (
-            <option key={level} value={level}>
-              {level}
-            </option>
-          ))}
+          <option value="pi">Pi</option>
+          <option value="codex">Codex</option>
         </select>
       </Field>
+      <DefaultsModel
+        key={value.harness}
+        value={value}
+        setValue={setValue}
+        errors={action.fields.model}
+        thinkingErrors={action.fields.thinking_level}
+      />
       <Field
         label="Timezone"
         errors={action.fields.timezone}
@@ -247,24 +258,48 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
 function DefaultsModel({
   value,
   setValue,
-  models,
   errors,
+  thinkingErrors,
 }: {
+  thinkingErrors?: Array<string>;
   value: Configuration;
   setValue: (value: Configuration) => void;
-  models: ReturnType<typeof useResource<{ models: Array<import('../apiTypes.ts').Model> }>>;
   errors?: Array<string>;
 }) {
+  const { harness } = value;
+  const name = harness === 'codex' ? 'Codex' : 'Pi';
+  const models = useResource(useCallback(() => api.models(undefined, harness), [harness]));
+
+  const available = models.value?.models ?? [];
+  const levels = modelThinkingLevels(available, value.model);
+
+  // The default model's supported levels arrive after the harness changes.
+  useEffect(() => {
+    if (!levels.includes(value.thinking_level)) setValue({ ...value, thinking_level: levels[0] });
+  }, [levels, value, setValue]);
+
   return (
     <>
-      <Field label="Model" errors={errors}>
+      <Field
+        label="Model"
+        errors={errors}
+        hint={
+          harness === 'codex'
+            ? 'Run codex login on the workspace host before using Codex.'
+            : undefined
+        }
+      >
         <select
           aria-invalid={!!errors}
           id="configuration-model"
           value={value.model || ''}
           onChange={(event) => setValue({ ...value, model: event.target.value || null })}
         >
-          <ModelOptions models={models.value?.models ?? []} current={value.model || ''} />
+          <ModelOptions
+            defaultLabel={name + ' default'}
+            models={available}
+            current={value.model || ''}
+          />
         </select>
       </Field>
       {!models.value && !models.error && (
@@ -274,10 +309,31 @@ function DefaultsModel({
       )}
       {models.error && (
         <p id="models-error" className="text-sm text-warning" role="status">
-          Could not load available models from Pi.{' '}
+          Could not load available models from {name}.{' '}
           <Action label="Retry" icon={RotateCw} onClick={models.reload} />
         </p>
       )}
+      <Field
+        label="Thinking level"
+        errors={thinkingErrors}
+        hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
+      >
+        <select
+          aria-invalid={!!thinkingErrors}
+          id="configuration-thinking"
+          aria-label="Thinking level"
+          value={value.thinking_level}
+          onChange={(event) =>
+            setValue({ ...value, thinking_level: event.target.value as ThinkingLevel })
+          }
+        >
+          {levels.map((level) => (
+            <option key={level} value={level}>
+              {level}
+            </option>
+          ))}
+        </select>
+      </Field>
     </>
   );
 }

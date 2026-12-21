@@ -27,7 +27,7 @@ function SessionNotices({ view }: { view: SessionView }) {
           className="my-3 rounded-lg bg-base-200 px-4 py-3 [overflow-wrap:anywhere]"
           role="status"
         >
-          Starting Pi…
+          Starting conversation…
         </p>
       )}
       {view.status === 'interrupted' && (

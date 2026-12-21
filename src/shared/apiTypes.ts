@@ -13,8 +13,8 @@ import type { AttachmentUpload } from './attachments.ts';
  * DELETE sessions/:id/queue/:turnId cancels only an owned web turn that is still queued.
  * Optional queued_turns identifies durable entries appended to queue.followUp.
  * GET settings -> {configuration,secrets_configured}; PATCH receives Configuration directly.
- * GET models?session_id=... -> {models,thinking_levels?}; includes current model if unavailable.
- * Session thinking_levels must be queried from Pi for the selected model (not the global enum).
+ * GET models?session_id=... or models?harness=... -> {models,thinking_levels?}; includes current model if unavailable.
+ * Session thinking_levels must be queried from the live harness for the selected model (not the global enum).
  * GET secrets -> {secrets,configured}; PUT secrets/:key {value}; DELETE secrets/:key.
  * Names preserve 1–255 graphemes; dot-only names use secrets/_?key=. (or ..).
  * PUT with If-None-Match: * requires a new name; existing names return 412.
@@ -42,6 +42,7 @@ export const thinkingLevels: Array<ThinkingLevel> = [
 ];
 
 export interface Model {
+  isDefault?: boolean;
   provider: string;
   id: string;
   name?: string;
@@ -72,7 +73,10 @@ export interface Agent extends AgentInput {
   deleted_at: string | null;
 }
 
+export type Harness = 'pi' | 'codex';
+
 export interface Configuration {
+  harness: Harness;
   model: string | null;
   thinking_level: ThinkingLevel;
   timezone: string;

@@ -30,6 +30,8 @@ export function createUi() {
     act(async () => fireEvent.click(screen.getByRole('button', { name })));
   return {
     api,
+    configuration,
+    models,
     mocks,
     screen,
     click,
@@ -37,6 +39,7 @@ export function createUi() {
     waitFor,
     fireEvent,
     user: userEvent.setup({ document }),
+    editBot: () => mount(<App />, '/agents/1/edit'),
     settings: () => mount(<App />, '/settings'),
     panel: () => mount(<BrowserPanel sessionId="trip" renderHeader={(controls) => controls} />),
     conversation: () => mount(<Conversation id="trip" onMetadata={() => {}} />),

@@ -68,13 +68,16 @@ const validationErrors = new Set([
 ]);
 
 const operationalErrors = new Set([
-  'Pi failed to start',
-  'Pi failed to load messages',
-  'Pi rejected the request',
+  'Harness failed to start',
+  'Harness failed to load messages',
+  'Harness rejected the request',
   'Pi is stopping',
   'Too many pending Pi commands',
   'Pi command exceeds protocol record budget',
   'Pi command timed out; delivery is uncertain and was not retried',
+  'Codex closed its output',
+  'Too many pending Codex requests',
+  'Codex request too large',
   'Agent process is unavailable',
   'Runtime could not be stopped; admission remains reserved',
   'Saved transcript is unavailable or invalid. Restore the file before resuming.',
@@ -82,12 +85,18 @@ const operationalErrors = new Set([
   'Could not load thinking levels',
 ]);
 
+const operationalPrefixes = [
+  'Could not start Pi: ',
+  'Pi command delivery failed: ',
+  'Pi exited with ',
+  'Could not run Codex: ',
+  'Codex exited with ',
+];
+
 function operationalFailure(error: Error): boolean {
   return (
     operationalErrors.has(error.message) ||
-    ['Could not start Pi: ', 'Pi command delivery failed: ', 'Pi exited with '].some((prefix) =>
-      error.message.startsWith(prefix),
-    )
+    operationalPrefixes.some((prefix) => error.message.startsWith(prefix))
   );
 }
 
