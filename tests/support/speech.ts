@@ -18,7 +18,12 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
   });
   const diagnostics = fn();
   const speak = fn<typeof openaiSpeech.speak>().mockRejectedValue(new Error('Unexpected playback'));
-  const speech = createSpeechService({ fetchSecret, provider: { ...openaiSpeech, speak } });
+  const correctTranscript = fn(async (text: string, _signal: AbortSignal) => text);
+  const speech = createSpeechService({
+    fetchSecret,
+    correctTranscript,
+    provider: { ...openaiSpeech, speak },
+  });
   const server = createHttpServer();
   protectLocalServer(server.app);
   registerErrors(server.app, diagnostics);
@@ -37,5 +42,5 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
       body: JSON.stringify({ text }),
       signal,
     });
-  return { post, playback, speech, fetchSecret, provider, speak, diagnostics };
+  return { post, playback, speech, correctTranscript, fetchSecret, provider, speak, diagnostics };
 }

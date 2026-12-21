@@ -33,6 +33,7 @@ import type { QueryObserver } from '../storage/queryMetrics.ts';
 import { createRepositories } from '../storage/repositories.ts';
 import { createNativeSecretStore } from '../storage/nativeSecrets.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
+import { correctTranscript } from '../pi/correctTranscript.ts';
 import { createPi } from '../pi/index.ts';
 import {
   botAgents,
@@ -222,6 +223,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
       provider: openaiSpeech,
+      correctTranscript,
     }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,
