@@ -1,4 +1,4 @@
-# Matato Pi agent guide
+# Matato agent guide
 
 ## Active application
 
@@ -20,7 +20,7 @@ See the [testing guide](.agents/testing.md) for fixtures, file layout, and comma
 
 ## Internal references
 
-Use the [Matato Pi VM skill](.agents/skills/matato-pi-vm/SKILL.md) when the user explicitly asks to connect to the Omarchy VM or run a PR's desktop app there.
+Use the [Matato VM skill](.agents/skills/matato-vm/SKILL.md) when the user explicitly asks to connect to the Omarchy VM or run a PR's desktop app there.
 
 ## Pull requests and releases
 

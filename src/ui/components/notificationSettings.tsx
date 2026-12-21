@@ -61,7 +61,7 @@ export function NotificationSettings() {
     <section className="mb-10">
       <h2 className="mb-3 text-xl font-semibold">Bot notifications — this browser</h2>
       <p className="mb-4 text-sm text-muted">
-        Get a notification when a bot finishes work while Matato Pi is open in this browser.
+        Get a notification when a bot finishes work while Matato is open in this browser.
       </p>
       {permission === 'default' && (
         <Action label="Enable notifications" icon={Bell} onClick={() => void enable()} />

@@ -25,7 +25,7 @@ release is needed. CI mode adds a patch for otherwise untagged changed HEAD.
 status prints missing, draft or published only for the exact checked-out HEAD.
 Missing version dependencies are installed automatically.
 build installs locked dependencies and stamps a temporary tracked-source copy.
-Output: artifacts/matato-pi-<version>-<x86_64|aarch64>.AppImage.
+Output: artifacts/matato-<version>-<x86_64|aarch64>.AppImage.
 Run the AppImage without arguments for desktop, or with backend for headless use.
 Desktop requires host support for Electron's sandbox; it is never disabled.
 AppImage does not install a system sandbox helper or desktop-menu entry.
@@ -70,15 +70,14 @@ build() {
     *-linux-x64:x86_64|*-linux-arm64:aarch64) ;;
     *) fail 'Application bundle architecture does not match the host' ;;
   esac
-  [[ -x ${bundles[0]}/matatoPi.bin && -x ${bundles[0]}/resources/launcher.sh ]] || fail 'Missing desktop runtime or launcher'
-  app_dir="$stage/MatatoPi.AppDir"
+  [[ -x ${bundles[0]}/matato.bin && -x ${bundles[0]}/resources/launcher.sh ]] || fail 'Missing desktop runtime or launcher'
+  app_dir="$stage/Matato.AppDir"
   mv "${bundles[0]}" "$app_dir"
   chmod 755 "$app_dir"
-  ln -s matatoPi "$app_dir/AppRun"
-  ln -s matatoPi "$app_dir/matato-pi"
-  cp scripts/matatoPi.desktop "$app_dir/"
-  cp public/appIcon.png "$app_dir/matatoPi.png"
-  output="matato-pi-$version-$arch.AppImage"
+  ln -s matato "$app_dir/AppRun"
+  cp scripts/matato.desktop "$app_dir/"
+  cp public/appIcon.png "$app_dir/matato.png"
+  output="matato-$version-$arch.AppImage"
   ARCH="$arch" VERSION="$version" appimagetool "$app_dir" "$stage/$output" >&2
   [[ -s $stage/$output && -x $stage/$output ]] || fail 'Missing or non-executable AppImage'
   mv "$stage/$output" "artifacts/$output"
@@ -117,7 +116,7 @@ release_status() {
 publish() {
   local version=$1 arch tag="v$1" file state expected actual commit
   arch=$(detect_arch)
-  file="artifacts/matato-pi-$version-$arch.AppImage"
+  file="artifacts/matato-$version-$arch.AppImage"
   [[ -s $file && -x $file && ! -L $file ]] || fail "Missing, non-executable or empty AppImage: $file"
   expected=${file##*/}
   state=$(release_status "$version")

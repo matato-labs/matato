@@ -12,7 +12,7 @@ export function expectDatabaseRedacted(
   values: Array<string>,
   expect: ExpectStatic,
 ): void {
-  const path = join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3');
+  const path = join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3');
   const files = [path, `${path}-wal`, `${path}-shm`]
     .filter(existsSync)
     .map((file) => readFileSync(file));
@@ -27,7 +27,7 @@ export function expectStoredCapability(
   tokens: Array<string>,
   expect: ExpectStatic,
 ): void {
-  const path = join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3');
+  const path = join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3');
   const sqlite = new Database(path, { readonly: true, fileMustExist: true });
   try {
     expect(

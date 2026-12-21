@@ -109,7 +109,7 @@ Given<WorkerWorld>(
     await unlink(launcher);
     await symlink(resolve('pi-package/node_modules/.bin/pi'), launcher);
     this.agentDir = this.bed.environment.PI_CODING_AGENT_DIR!;
-    this.workspace = join(this.bed.environment.HOME!, '.config', 'matato-pi-dev', 'workspace');
+    this.workspace = join(this.bed.environment.HOME!, '.config', 'matato-dev', 'workspace');
     await mkdir(this.agentDir, { recursive: true });
     assert.ok(existsSync(this.workspace));
     assert.ok(!existsSync(join(this.workspace, '.pi', 'mcp.json')));

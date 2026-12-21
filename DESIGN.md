@@ -1,5 +1,5 @@
 ---
-name: Matato Pi
+name: Matato
 description: Soft, a borderless workspace in Light and Dark.
 colors:
   light-canvas: "#ffffff"
@@ -122,7 +122,7 @@ components:
     padding: "0.65rem"
 ---
 
-# Design System: Matato Pi
+# Design System: Matato
 
 ## Overview
 
@@ -142,7 +142,7 @@ Evidence: `src/ui/components/theme.tsx`, `src/ui/styles.css`, and the components
 
 ## Colors
 
-Frontmatter records the source hex values. Prefixes identify modes; suffixes match raw theme properties. Light is the default. Only `light` and `dark` persist under `matato-pi-theme`; missing, invalid, or inaccessible stored values fall back to Light. There is no automatic operating-system theme selection.
+Frontmatter records the source hex values. Prefixes identify modes; suffixes match raw theme properties. Light is the default. Only `light` and `dark` persist under `matato-theme`; missing, invalid, or inaccessible stored values fall back to Light. There is no automatic operating-system theme selection.
 
 ### Primary
 

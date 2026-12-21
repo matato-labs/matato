@@ -193,10 +193,10 @@ export function useConversation(
   }, [session.snapshot?.metadata, onMetadata]);
 
   useEffect(() => {
-    document.title = view?.title || session.snapshot?.metadata?.name || 'Matato Pi';
+    document.title = view?.title || session.snapshot?.metadata?.name || 'Matato';
 
     return () => {
-      document.title = 'Matato Pi';
+      document.title = 'Matato';
     };
   }, [view?.title, session.snapshot?.metadata?.name]);
 

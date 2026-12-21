@@ -17,7 +17,7 @@ test('browser tools reject forged scope and invalid payloads without launching a
   configureBridge(bed, {
     [session.id]: [
       { path, method: 'POST', json: call, headers: { authorization: 'Bearer forged' } },
-      { path, method: 'POST', json: call, headers: { 'x-matato-pi-session': 'other' } },
+      { path, method: 'POST', json: call, headers: { 'x-matato-session': 'other' } },
       { path, method: 'POST', json: { ...call, generation: 'forged' } },
       { path, method: 'POST', json: { name: call.name } },
       { path: `${path}?generation=forged`, method: 'POST', json: call },

@@ -189,7 +189,7 @@ async function bootApplication(
     cancellation.signal.throwIfAborted();
     if (options.startWorkers !== false) await runtime.start(cancellation.signal);
     cancellation.signal.throwIfAborted();
-    logging.log('info', `Matato Pi started at ${url}`);
+    logging.log('info', `Matato started at ${url}`);
 
     return { url, close, services, server: http };
   } catch (error) {

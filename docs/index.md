@@ -1,6 +1,6 @@
-# Matato Pi documentation
+# Matato documentation
 
-Matato Pi runs local Pi bots, conversations and scheduled tasks in Electron or a private web app.
+Matato runs local Pi bots, conversations and scheduled tasks in Electron or a private web app.
 
 ## Choose a task
 

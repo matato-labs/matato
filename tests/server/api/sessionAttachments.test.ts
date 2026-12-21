@@ -18,7 +18,7 @@ const png = Buffer.from(
 );
 
 function workspace(bed: TestBed) {
-  return join(bed.root, 'home', '.config', 'matato-pi-dev', 'workspace');
+  return join(bed.root, 'home', '.config', 'matato-dev', 'workspace');
 }
 
 test('queued attachments stay in the workspace and reach Pi as paths only', async ({
@@ -84,7 +84,7 @@ test('private web ingress stores an attachment for the server-side Pi process', 
   onTestFinished,
 }) => {
   const origin = 'https://workspace.example:8443';
-  const bed = await createTestBed({}, { environment: { MATATO_PI_EXTERNAL_ORIGIN: origin } });
+  const bed = await createTestBed({}, { environment: { MATATO_EXTERNAL_ORIGIN: origin } });
   onTestFinished(bed.close);
   const { session } = await createConversation(bed);
 

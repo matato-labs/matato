@@ -52,7 +52,7 @@ test.concurrent(
             },
             {
               path: '/api/internal/channel-status',
-              headers: { 'x-matato-pi-session': 'another-session' },
+              headers: { 'x-matato-session': 'another-session' },
             },
             {
               path: '/api/internal/message-destinations',

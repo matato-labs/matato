@@ -14,7 +14,7 @@ The primary user is any person who wants an AI assistant to help with daily task
 
 ## Product Purpose
 
-Matato Pi helps people complete daily tasks through multiple AI bots. Each bot can have a distinct personality and responsibility. Success means users can delegate work to suitable bots and automate recurring tasks.
+Matato helps people complete daily tasks through multiple AI bots. Each bot can have a distinct personality and responsibility. Success means users can delegate work to suitable bots and automate recurring tasks.
 
 ## Positioning
 
@@ -39,7 +39,7 @@ Core workflows include creating bots, holding conversations, configuring automat
 
 ## Brand Commitments
 
-Use the repository's existing product name, Matato Pi. The alternate spelling “Matatoe.pi” in the interview is not treated as a rename request.
+Use the repository's existing product name, Matato. The alternate spelling “Matatoe.pi” in the interview is not treated as a rename request.
 
 Use “bot” for the user-facing concept of an assistant with its own personality and responsibility. Existing code may use “agent” internally.
 

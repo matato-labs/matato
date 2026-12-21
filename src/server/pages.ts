@@ -41,7 +41,7 @@ async function file(c: HttpContext, root: string, path: string, pageStatus?: num
 
 export function registerPages(app: HttpApp, directory: string) {
   if (!existsSync(join(directory, 'index.html')))
-    throw new Error('UI build missing; run npm run build before starting Matato Pi');
+    throw new Error('UI build missing; run npm run build before starting Matato');
 
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;

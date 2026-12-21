@@ -68,7 +68,7 @@ export function listeningUrl(child: ChildProcessWithoutNullStreams): Promise<str
     const deadline = setTimeout(() => finish(new Error(`CLI startup timed out\n${output}`)), 8000);
     const read = (chunk: Buffer) => {
       output += chunk.toString();
-      const match = output.match(/Matato Pi listening on (http:\/\/127\.0\.0\.1:\d+)/);
+      const match = output.match(/Matato listening on (http:\/\/127\.0\.0\.1:\d+)/);
       if (match) finish(undefined, match[1]);
     };
     const closed = () => finish(new Error(`CLI exited before listening\n${output}`));

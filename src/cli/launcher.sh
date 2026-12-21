@@ -8,17 +8,17 @@ while [ -L "$launcher" ]; do
   case "$launcher" in /*) ;; *) launcher=$directory/$launcher ;; esac
 done
 app_dir=$(cd -P "$(dirname "$launcher")/.." && pwd)
-runtime=$app_dir/matatoPi.bin
+runtime=$app_dir/matato.bin
 resources=$app_dir/resources
 if [ -d "$app_dir/MacOS" ]; then
-  runtime=$app_dir/MacOS/matatoPi
+  runtime=$app_dir/MacOS/matato
   resources=$app_dir/Resources
 fi
 export NODE_ENV=${NODE_ENV:-PROD}
 
 if [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --tailscale ]; }; then
   if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
-    echo 'Matato Pi desktop needs a display. Run matatoPi backend for headless use.' >&2
+    echo 'Matato desktop needs a display. Run matato backend for headless use.' >&2
     exit 1
   fi
   unset ELECTRON_RUN_AS_NODE

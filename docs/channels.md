@@ -2,7 +2,7 @@
 
 Use **Settings → Channels** on the intended machine. You need an unlocked OS credential
 store, a Telegram bot token and the numeric IDs of authorized senders.
-Use a private test destination. Channel replies can reach people outside Matato Pi.
+Use a private test destination. Channel replies can reach people outside Matato.
 
 ## Prepare the bot
 

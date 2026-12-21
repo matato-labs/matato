@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, dialog } from 'electron';
 
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +13,9 @@ import { registerWorkspaceIpc } from './workspaceIpc.ts';
 import { WorkspaceWindow } from './workspaceWindow.ts';
 
 const directory = dirname(fileURLToPath(import.meta.url));
+const previousUserData = join(app.getPath('appData'), 'Matato Pi');
+if (!existsSync(app.getPath('userData')) && existsSync(previousUserData))
+  app.setPath('userData', previousUserData);
 let application: ReturnType<typeof createApplication> | undefined;
 let backend: Awaited<ReturnType<ReturnType<typeof createApplication>['start']>>;
 let connections: RemoteConnections;
@@ -40,7 +44,7 @@ function state(): WorkspaceState {
 }
 
 function ensureWritable() {
-  if (shutdownRequested) throw new Error('Matato Pi is shutting down.');
+  if (shutdownRequested) throw new Error('Matato is shutting down.');
   if (registryError) throw new Error(registryError);
 }
 
@@ -70,7 +74,7 @@ async function recoverLocal(attempt: number) {
   } catch {
     if (!isCurrent(attempt)) return;
     workspace.focus();
-    dialog.showErrorBox('Workspace unavailable', 'Restart Matato Pi to retry the Local workspace.');
+    dialog.showErrorBox('Workspace unavailable', 'Restart Matato to retry the Local workspace.');
   }
 }
 
@@ -129,7 +133,7 @@ async function startDesktop() {
   if (process.argv.includes('--tailscale')) configureTailscale();
   application = createApplication({
     port: Number(process.env.PORT ?? 4000),
-    externalOrigin: process.env.MATATO_PI_EXTERNAL_ORIGIN,
+    externalOrigin: process.env.MATATO_EXTERNAL_ORIGIN ?? process.env.MATATO_PI_EXTERNAL_ORIGIN,
   });
   backend = await application.start();
   if (shutdownRequested) return;
@@ -179,7 +183,7 @@ function requestQuit(event: Electron.Event) {
       closing = false;
       dialog.showErrorBox(
         'Shutdown not confirmed',
-        'Matato Pi has not quit: a worker may still be running. Try quitting again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
+        'Matato has not quit: a worker may still be running. Try quitting again to retry cleanup. Do not restart or reuse the data directory until cleanup succeeds.',
       );
     },
   );
@@ -206,9 +210,9 @@ if (!app.requestSingleInstanceLock()) {
     .catch((error: Error) => {
       if (shutdownRequested) return;
       dialog.showErrorBox(
-        'Matato Pi could not start',
+        'Matato could not start',
         application
-          ? 'Local startup failed. Quit Matato Pi to clean up before restarting.'
+          ? 'Local startup failed. Quit Matato to clean up before restarting.'
           : error.message,
       );
     });

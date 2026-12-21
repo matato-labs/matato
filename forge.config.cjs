@@ -6,14 +6,14 @@ module.exports = {
     postPackage: async (_config, { platform, outputPaths }) => {
       if (platform !== 'linux') return;
       for (const output of outputPaths) {
-        await rename(join(output, 'matatoPi'), join(output, 'matatoPi.bin'));
-        await symlink('resources/launcher.sh', join(output, 'matatoPi'));
+        await rename(join(output, 'matato'), join(output, 'matato.bin'));
+        await symlink('resources/launcher.sh', join(output, 'matato'));
       }
     },
   },
   packagerConfig: {
     asar: { unpackDir: '{dist/piPackage,dist/server/pdf}' },
-    executableName: 'matatoPi',
+    executableName: 'matato',
     extendInfo: {
       NSMicrophoneUsageDescription:
         'Record speech when you use dictation or live voice in a conversation.',

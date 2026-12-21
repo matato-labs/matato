@@ -155,7 +155,7 @@ test.concurrent('configured external ingress allows only the exact proxy Host an
   // Given an external origin configured through the public backend environment.
   const origin = 'https://workspace.example:8443';
   const host = 'workspace.example:8443';
-  const bed = await createTestBed({}, { environment: { MATATO_PI_EXTERNAL_ORIGIN: origin } });
+  const bed = await createTestBed({}, { environment: { MATATO_EXTERNAL_ORIGIN: origin } });
   onTestFinished(bed.close);
   const { session } = await createConversation(bed);
   const httpAddress = `${bed.url}/api/ui/agents`;

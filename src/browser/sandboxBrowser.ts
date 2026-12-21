@@ -59,8 +59,8 @@ function launcher(directory: string, ownership: ProcessOwnership): string {
     'LANG',
     'C.UTF-8',
     '--setenv',
-    'MATATO_PI_PROCESS_OWNER_ID',
-    ownership.environment.MATATO_PI_PROCESS_OWNER_ID,
+    'MATATO_PROCESS_OWNER_ID',
+    ownership.environment.MATATO_PROCESS_OWNER_ID,
     '--ro-bind',
     '/usr',
     '/usr',
@@ -143,7 +143,7 @@ export async function createSandboxBrowser(): Promise<SandboxBrowser> {
   }
   await checkHostLayout();
   const ownership = new ProcessOwnership();
-  const prefix = `matato-pi-browser-${ownership.environment.MATATO_PI_PROCESS_OWNER_ID}-`;
+  const prefix = `matato-browser-${ownership.environment.MATATO_PROCESS_OWNER_ID}-`;
   // shortcut: SIGKILL can leave wrapper files, add ownership-fenced scavenging with runtime recovery.
   let context: BrowserContext | undefined;
   let closing: Promise<void> | undefined;

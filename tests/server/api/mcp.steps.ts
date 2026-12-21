@@ -97,8 +97,8 @@ async function registerExtension({ bed, mcp }: McpWorld) {
     process.env = {
       ...original,
       PORT: new URL(bed.url).port,
-      MATATO_PI_SESSION_ID: mcp.session.id,
-      MATATO_PI_BRIDGE_TOKEN: mcp.token,
+      MATATO_SESSION_ID: mcp.session.id,
+      MATATO_BRIDGE_TOKEN: mcp.token,
     };
     extension.default({
       registerMcpServer(name, config) {
@@ -214,7 +214,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
       arguments: { name: 'Intake', instructions: 'Inspect incoming events.' },
     },
   };
-  const headers = { 'x-matato-pi-client': 'edec3029-b295-4215-8e65-291db2e690d2' };
+  const headers = { 'x-matato-client': 'edec3029-b295-4215-8e65-291db2e690d2' };
   const first = await this.mcp.post(request, headers);
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('cache-control'), 'no-store');
@@ -227,7 +227,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
   // A reloaded Pi client can reuse the same numeric request ID for a new call.
   const listing = await this.mcp.post(
     { id: request.id, method: 'tools/call', params: { name: 'webhook_list', arguments: {} } },
-    { 'x-matato-pi-client': 'dc56e7bc-eab8-4af7-a656-f8252b990a74' },
+    { 'x-matato-client': 'dc56e7bc-eab8-4af7-a656-f8252b990a74' },
   );
   assert.equal(listing.status, 200);
   const reply = (await listing.json()) as { result: ToolResult };
@@ -243,7 +243,7 @@ Then<McpWorld>('Pi cannot replay a webhook creation after losing its response', 
 Then<McpWorld>(
   'an unavailable memory directory produces a sanitized MCP diagnostic',
   async function () {
-    const root = join(this.bed.environment.HOME!, '.config', 'matato-pi-dev', 'memory');
+    const root = join(this.bed.environment.HOME!, '.config', 'matato-dev', 'memory');
     await rename(root, root + '-offline');
     const args = { path: 'global/notes.md', oldText: '', newText: 'private memory contents' };
     const result = await this.mcp.rpc<ToolResult>('tools/call', {
@@ -309,7 +309,7 @@ Then<McpWorld>('MCP denies access without a bridge credential', async function (
 
 Then<McpWorld>("MCP denies access with another bot's session header", async function () {
   const { session } = await createConversation(this.bed, { name: 'Another bot' });
-  await denied(this, 403, { 'x-matato-pi-session': session.id });
+  await denied(this, 403, { 'x-matato-session': session.id });
 });
 
 When<McpWorld>('the backend restarts after accepting the MCP credential', async function () {

@@ -21,7 +21,7 @@ interface StoredPart {
 
 function replyDeliveries(bed: ChannelTestBed, connectionId: number) {
   const database = new Database(
-    join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3'),
     { readonly: true, fileMustExist: true },
   );
 

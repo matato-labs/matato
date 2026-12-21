@@ -1,6 +1,6 @@
 # Bot PDF tools
 
-Matato Pi bundles the PDF tools and [LibPDF](https://github.com/LibPDF-js/core) in its Linux package. No separate runtime, system package, or download is required. Attach a PDF in chat or give the bot a path to an existing workspace file.
+Matato bundles the PDF tools and [LibPDF](https://github.com/LibPDF-js/core) in its Linux package. No separate runtime, system package, or download is required. Attach a PDF in chat or give the bot a path to an existing workspace file.
 
 Chat uploads are saved under `attachments/` in the server's shared workspace. The turn gives the bot the paths, not the contents. Bots with workspace access can read these files. Uploads remain available for follow-ups until you delete them from the workspace.
 

@@ -19,7 +19,7 @@ test.concurrent('recovery rejects a persisted unsupported operation before trans
   await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
   await bed.cli.stop();
   const database = new Database(
-    join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3'),
   );
 
   try {

@@ -42,7 +42,13 @@ function electronMocks() {
   }
 
   const electron = {
-    app: { requestSingleInstanceLock: () => true, on() {}, async whenReady() {} },
+    app: {
+      getPath: () => '/tmp/matato-test-profile',
+      setPath() {},
+      requestSingleInstanceLock: () => true,
+      on() {},
+      async whenReady() {},
+    },
     Menu: { setApplicationMenu() {} },
     dialog: { showMessageBox, showErrorBox() {} },
     shell: { openExternal },

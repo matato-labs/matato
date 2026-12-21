@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 
 export type Theme = 'light' | 'dark';
 
-const storageKey = 'matato-pi-theme';
+const storageKey = 'matato-theme';
 
 const themes: Record<Theme, string> = {
   light:
@@ -16,7 +16,7 @@ function isTheme(value: string | null): value is Theme {
 
 function storedTheme(): Theme {
   try {
-    const value = localStorage.getItem(storageKey);
+    const value = localStorage.getItem(storageKey) ?? localStorage.getItem('matato-pi-theme');
 
     return isTheme(value) ? value : 'light';
   } catch {

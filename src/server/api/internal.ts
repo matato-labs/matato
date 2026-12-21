@@ -40,7 +40,7 @@ export function source(request: HttpContext, services: ApiServices, bot: boolean
     ? 'Source session does not match bridge credential'
     : 'invalid_session_context';
 
-  if (!credential.sessionId || request.req.header('x-matato-pi-session') !== credential.sessionId)
+  if (!credential.sessionId || request.req.header('x-matato-session') !== credential.sessionId)
     throw new ApiError(403, message);
 
   peer(credential, services, message);

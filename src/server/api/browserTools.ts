@@ -30,7 +30,7 @@ function credential(request: HttpContext, services: ApiServices) {
   const scope = services.bridge.scope(request.req.header('authorization'));
   if (!scope) throw new ApiError(401, 'unauthorized');
   const { sessionId, agentId, generation } = scope;
-  if (request.req.header('x-matato-pi-session') !== sessionId || agentId === null)
+  if (request.req.header('x-matato-session') !== sessionId || agentId === null)
     throw new ApiError(403, 'invalid_session_context');
   try {
     if (!isCurrentSession(services, { sessionId, agentId, generation })) throw new Error('stale');

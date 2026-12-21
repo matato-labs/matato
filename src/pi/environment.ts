@@ -3,17 +3,17 @@ export type ChildEnvironment = Record<string, string | undefined>;
 const forbidden = new Set([
   'MIX_ENV',
   'SECRET_KEY_BASE',
-  'MATATO_PI_SECRETS_KEY',
-  'MATATO_PI_SECRETS_KEY_FILE',
+  'MATATO_SECRETS_KEY',
+  'MATATO_SECRETS_KEY_FILE',
   'TELEGRAM_BOT_TOKEN',
   'DISCORD_BOT_TOKEN',
   'API_TOKEN',
   'WEB_APP_API_TOKEN',
-  'MATATO_PI_AGENT_ID',
-  'MATATO_PI_SESSION_ID',
-  'MATATO_PI_BRIDGE_TOKEN',
-  'MATATO_PI_GENERATION',
-  'MATATO_PI_MEMORY_DIR',
+  'MATATO_AGENT_ID',
+  'MATATO_SESSION_ID',
+  'MATATO_BRIDGE_TOKEN',
+  'MATATO_GENERATION',
+  'MATATO_MEMORY_DIR',
   'WEB_APP_URL',
   'PORT',
   'ELECTRON_RUN_AS_NODE',
@@ -33,8 +33,9 @@ export function safeChildEnvironment(
     Object.entries(parent).filter(
       ([key]) =>
         !forbidden.has(key) &&
-        !key.startsWith('MATATO_PI_SECRETS_') &&
-        !key.startsWith('MATATO_PI_BROWSER_') &&
+        !key.startsWith('MATATO_PI_') &&
+        !key.startsWith('MATATO_SECRETS_') &&
+        !key.startsWith('MATATO_BROWSER_') &&
         !key.startsWith('PLAYWRIGHT_MCP_'),
     ),
   );
@@ -42,11 +43,11 @@ export function safeChildEnvironment(
     'WEB_APP_URL',
     'PORT',
     'API_TOKEN',
-    'MATATO_PI_BRIDGE_TOKEN',
-    'MATATO_PI_AGENT_ID',
-    'MATATO_PI_SESSION_ID',
-    'MATATO_PI_GENERATION',
-    'MATATO_PI_MEMORY_DIR',
+    'MATATO_BRIDGE_TOKEN',
+    'MATATO_AGENT_ID',
+    'MATATO_SESSION_ID',
+    'MATATO_GENERATION',
+    'MATATO_MEMORY_DIR',
   ])
     if (bridge[key] !== undefined) env[key] = bridge[key];
   return env;

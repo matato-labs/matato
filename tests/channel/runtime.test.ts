@@ -20,8 +20,8 @@ test.concurrent('recovery cancels legacy preparation, ignores prepared input, an
   receiveMessage(bed);
   await expect.poll(() => outgoingMessages(bed), { timeout: 5000 }).toHaveLength(1);
 
-  const data = join(bed.environment.HOME!, '.config', 'matato-pi-dev');
-  const database = new Database(join(data, 'matato-pi.sqlite3'));
+  const data = join(bed.environment.HOME!, '.config', 'matato-dev');
+  const database = new Database(join(data, 'matato.sqlite3'));
   const legacyInput = JSON.stringify({
     message: 'Legacy prepared text must not reach Pi.',
     images: [{ type: 'image', data: 'legacy', mimeType: 'image/png' }],

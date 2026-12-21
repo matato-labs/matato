@@ -42,7 +42,7 @@ function WorkspaceControls({ state, docked }: { state: State; docked: boolean })
 
   return (
     <SidebarActionsContext value={true}>
-      <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato Pi'}</h1>
+      <h1 className="sr-only">{current?.name || state.selected?.name || 'Matato'}</h1>
       <div
         data-desktop={Boolean(window.desktop)}
         data-docked={docked}

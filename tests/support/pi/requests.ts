@@ -16,8 +16,8 @@ export async function performRequests(
     const response = await fetch(url, {
       method,
       headers: {
-        authorization: `Bearer ${process.env.MATATO_PI_BRIDGE_TOKEN}`,
-        'x-matato-pi-session': process.env.MATATO_PI_SESSION_ID!,
+        authorization: `Bearer ${process.env.MATATO_BRIDGE_TOKEN}`,
+        'x-matato-session': process.env.MATATO_SESSION_ID!,
         'content-type': 'application/json',
         ...request.headers,
       },

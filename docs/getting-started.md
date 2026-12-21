@@ -1,28 +1,28 @@
 # Get a first reply
 
-Install the Pi CLI and configure a model provider under the OS account that will run Matato Pi.
+Install the Pi CLI and configure a model provider under the OS account that will run Matato.
 Run `pi` from that account and verify that it can answer a simple prompt. Close the CLI.
 Use an account with access to an unlocked [credential store](troubleshooting.md).
 Model requests can send data to your provider and incur charges.
 
 ## Install and launch
 
-Download the package for your OS and architecture from [Matato Pi releases](https://github.com/matato-labs/matato-pi/releases).
+Download the package for your OS and architecture from [Matato releases](https://github.com/matato-labs/matato/releases).
 The app includes its runtime. To build it yourself, use the [development guide](../README.md#development).
 
 On Debian or Ubuntu, replace the filename with your download:
 
 ```sh
-sudo apt install ./matato-pi.deb
-matato-pi --help
-matato-pi
+sudo apt install ./matato.deb
+matato --help
+matato
 ```
 
 For a ZIP, extract the whole folder. From that folder run `./resources/launcher.sh` on Linux or
-`"./Matato Pi.app/Contents/Resources/launcher.sh"` on macOS.
+`"./Matato.app/Contents/Resources/launcher.sh"` on macOS.
 
 The desktop opens the workspace. For a browser instead, close the desktop and run
-`matato-pi backend` (or append `backend` to the ZIP launcher).
+`matato backend` (or append `backend` to the ZIP launcher).
 Open <http://127.0.0.1:4000> after the listening message.
 Keep access private. The app has no login. Do not start a second backend for the same data.
 

@@ -19,11 +19,11 @@ tar -cf - package.json package-lock.json |
   ' > "$bundle"
 
 docker exec -i "$container" bash -ec '
-  dir="$HOME/.cache/matato-pi-replay"
+  dir="$HOME/.cache/matato-replay"
   mkdir -p "$dir"
   tmp=$(mktemp "$dir/.upload.XXXXXXXX")
   trap '\''rm -f -- "$tmp"'\'' EXIT
   cp /dev/stdin "$tmp"
   mv -f -- "$tmp" "$dir/$1.tar.gz"
 ' -- "$key" < "$bundle"
-echo "Prepared Matato Pi replay dependencies in $container."
+echo "Prepared Matato replay dependencies in $container."

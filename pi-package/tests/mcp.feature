@@ -10,5 +10,5 @@ Feature: Matato MCP registration
     Examples:
       | variable                |
       | PORT                    |
-      | MATATO_PI_SESSION_ID    |
-      | MATATO_PI_BRIDGE_TOKEN  |
+      | MATATO_SESSION_ID    |
+      | MATATO_BRIDGE_TOKEN  |
