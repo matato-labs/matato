@@ -34,7 +34,7 @@ import { createRepositories } from '../storage/repositories.ts';
 import { createNativeSecretStore } from '../storage/nativeSecrets.ts';
 import { createTranscripts } from '../storage/transcripts.ts';
 import { createHarness } from '../harness/index.ts';
-import { correctTranscript } from '../pi/correctTranscript.ts';
+import { correctTranscript } from '../harness/correctTranscript.ts';
 import {
   botAgents,
   botSessions,
@@ -223,7 +223,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
       provider: openaiSpeech,
-      correctTranscript,
+      correctTranscript: (text, signal) => correctTranscript(text, signal, settings.get().harness),
     }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,
     bridge,

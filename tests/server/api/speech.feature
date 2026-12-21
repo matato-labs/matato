@@ -10,6 +10,20 @@ Feature: Dictate a draft and listen to a reply without a call
     And Pi proofreads only the transcript with Luna thinking off
     And the speaker does not connect
 
+  Scenario: Dictate uses the selected Codex harness
+    Given Codex is selected for dictation
+    And the host has an OpenAI API key
+    When I dictate a single WebM recording
+    Then the file transcription model receives the recording and returns editable text
+    And Codex proofreads only the transcript with Luna thinking off
+
+  Scenario: A failed Codex turn cannot replace the draft with partial output
+    Given Codex is selected for dictation
+    And Luna returns "incomplete"
+    When I dictate a single WebM recording
+    Then the original transcript remains editable
+    And Codex proofreads only the transcript with Luna thinking off
+
   Scenario Outline: Dictate keeps the original text if proofreading fails
     Given Luna returns "<result>"
     When I dictate a single WebM recording

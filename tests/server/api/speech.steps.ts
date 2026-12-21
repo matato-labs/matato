@@ -5,7 +5,7 @@ import { After, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 import WebSocket, { WebSocketServer } from 'ws';
 
-import { correctTranscript } from '../../../src/pi/correctTranscript.ts';
+import { correctTranscript } from '../../../src/harness/correctTranscript.ts';
 import { speak } from '../../../src/providers/openai/textToSpeech.ts';
 import { startSpeech } from '../../support/speech.ts';
 
@@ -14,7 +14,9 @@ interface SpeechWorld {
   cleanup: AsyncDisposableStack;
   response: Response;
   failure?: string;
-  piArgs?: Array<string>;
+  harness?: 'codex';
+  command?: string;
+  args?: Array<string>;
   url: string;
   headers: WebSocket.ClientOptions;
   request: string;
@@ -53,9 +55,14 @@ Given<SpeechWorld>('a speech gateway with a local Realtime speaker', async funct
   this.cleanup = new AsyncDisposableStack();
   this.speech = await startSpeech((close) => this.cleanup.defer(close));
   this.speech.correctTranscript.mockImplementation((text, signal) =>
-    correctTranscript(text, signal, (args, options) => {
-      this.piArgs = args;
-      return spawn(process.execPath, ['-e', mockPi, this.failure ?? 'success'], options);
+    correctTranscript(text, signal, this.harness ?? 'pi', (command, args, options) => {
+      this.command = command;
+      this.args = args;
+      return spawn(
+        process.execPath,
+        ['-e', mockHarness, command, this.failure ?? 'success'],
+        options,
+      );
     }),
   );
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -102,8 +109,12 @@ Given<SpeechWorld>('Luna returns {string}', function (result: string) {
   this.failure = result;
 });
 
-const mockPi = `
-  const mode = process.argv[1];
+Given<SpeechWorld>('Codex is selected for dictation', function () {
+  this.harness = 'codex';
+});
+
+const mockHarness = `
+  const [command, mode] = process.argv.slice(1);
   if ('OPENAI_API_KEY' in process.env) process.exit(1);
   const input = require('node:fs').readFileSync(0, 'utf8');
   if (input !== JSON.stringify({ transcript: 'Editable editable draft' })) process.exit(1);
@@ -113,6 +124,12 @@ const mockPi = `
     const transcript = mode === 'empty' ? ' ' : 'Editable draft';
     const result = mode === 'extra fields' ? { transcript, error: 'failed' } : { transcript };
     const text = mode === 'refusal' ? 'Cannot correct' : JSON.stringify(result);
+    if (command === 'codex') {
+      const item = { type: 'agent_message', text };
+      console.log(JSON.stringify({ type: 'item.completed', item }));
+      console.log(JSON.stringify({ type: mode === 'incomplete' ? 'turn.failed' : 'turn.completed' }));
+      process.exit(0);
+    }
     const message = {
       role: 'assistant',
       provider: mode === 'wrong provider' ? 'openai' : 'openai-codex',
@@ -153,9 +170,24 @@ Then<SpeechWorld>(
   },
 );
 
+Then<SpeechWorld>('Codex proofreads only the transcript with Luna thinking off', function () {
+  expect(this.command).toBe('codex');
+  expect(this.args).toEqual(
+    expect.arrayContaining([
+      'exec',
+      '--ephemeral',
+      '--ignore-user-config',
+      'model_reasoning_effort="none"',
+    ]),
+  );
+  expect(this.args?.join(' ')).toContain('--model gpt-6-luna');
+  expect(this.args?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
+});
+
 Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', function () {
+  expect(this.command).toBe('pi');
   expect(this.speech.provider).toHaveBeenCalledTimes(1);
-  expect(this.piArgs).toEqual(
+  expect(this.args).toEqual(
     expect.arrayContaining([
       '--no-session',
       '--no-tools',
@@ -164,13 +196,13 @@ Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', fu
       '--no-mcp',
     ]),
   );
-  expect(this.piArgs?.join(' ')).toContain('--model openai-codex/gpt-6-luna --thinking off');
-  expect(this.piArgs?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
+  expect(this.args?.join(' ')).toContain('--model openai-codex/gpt-6-luna --thinking off');
+  expect(this.args?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
 });
 
 Then<SpeechWorld>('the original transcript remains editable', async function () {
   expect(this.speech.provider).toHaveBeenCalledTimes(1);
-  expect(this.piArgs).toBeDefined();
+  expect(this.args).toBeDefined();
   expect(await this.response.json()).toEqual({ text: 'Editable editable draft' });
 });
 
@@ -183,7 +215,7 @@ When<SpeechWorld>('I dictate a silent recording', async function () {
 
 Then<SpeechWorld>('no transcript is sent for proofreading', async function () {
   expect(this.speech.provider).toHaveBeenCalledTimes(1);
-  expect(this.piArgs).toBeUndefined();
+  expect(this.args).toBeUndefined();
   expect(await this.response.json()).toEqual({ text: ' ' });
 });
 
