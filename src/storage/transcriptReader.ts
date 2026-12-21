@@ -38,11 +38,8 @@ export function readTranscript(
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
 
   try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw new Error('Invalid transcript file');
-
-    const { header, entries } = indexTranscript(fd, stat.size, expected);
-    const view = restoreBranch(fd, savedBranch(entries, header.version ?? 1), interrupted);
+    const { header, branch } = transcriptBranch(fd, expected);
+    const view = restoreBranch(fd, branch, interrupted);
 
     return {
       ...view,
@@ -55,14 +52,17 @@ export function readTranscript(
   }
 }
 
-function indexTranscript(
-  fd: number,
-  size: number,
-  expected: string | null,
-): { header: Header; entries: Array<IndexedEntry> } {
+/** Index the active branch without retaining message payloads. The caller owns the descriptor. */
+export function transcriptBranch(fd: number, expected: string | null) {
+  const stat = fstatSync(fd);
+  if (!stat.isFile()) throw new Error('Invalid transcript file');
+
+  let separator = '';
   const index: TranscriptIndex = { entries: [] };
 
-  scanRecords(fd, size, (entry, position) => {
+  scanRecords(fd, stat.size, (entry, position) => {
+    if (position.offset + position.length === stat.size) separator = '\n';
+
     if (!index.header) {
       index.header = sessionHeader(entry, expected);
 
@@ -72,7 +72,10 @@ function indexTranscript(
     index.entries.push({ ...position, type: entry.type, id: entry.id, parentId: entry.parentId });
   });
 
-  return { header: sessionHeader(index.header, expected), entries: index.entries };
+  const header = sessionHeader(index.header, expected);
+  const branch = savedBranch(index.entries, header.version ?? 1);
+
+  return { header, branch, separator };
 }
 
 function sessionHeader(header: TranscriptEntry | undefined, expected: string | null): Header {

@@ -231,7 +231,6 @@ export class SessionLifecycle {
     let runtime: Runtime;
     const process = this.dependencies.harness.start({
       session: metadata,
-      history: saved?.messages,
       profile,
       ...(metadata.source === 'voice' ? voiceSettings : this.dependencies.resolveSettings(profile)),
       generation,

@@ -1,8 +1,13 @@
 import type { HttpApp } from '../httpLifecycle.ts';
 import { validate } from './input.ts';
 
-import type { DialogResponse, RpcCommand, SessionFilters } from '../../domain/sessions/index.ts';
-import { thinkingLevels } from '../../domain/settings/index.ts';
+import type {
+  DialogResponse,
+  Model,
+  RpcCommand,
+  SessionFilters,
+} from '../../domain/sessions/index.ts';
+import { type Harness, thinkingLevels } from '../../domain/settings/index.ts';
 import type { AttachmentUpload } from '../../shared/attachments.ts';
 import { saveAttachments } from '../attachments.ts';
 
@@ -272,10 +277,20 @@ function registerCommands(app: HttpApp, services: ApiServices): void {
   );
 }
 
+function botModels(services: ApiServices, models: Array<Model>) {
+  const { harness, model } = services.settings.get();
+  if (harness !== 'codex' || !model) return models;
+
+  return models.map((entry) => ({
+    ...entry,
+    isDefault: entry.provider + '/' + entry.id === model,
+  }));
+}
+
 function registerModels(app: HttpApp, services: ApiServices): void {
   app.get(
     '/api/ui/models',
-    validate<never, { session_id?: string; harness?: 'pi' | 'codex' }>({
+    validate<never, { session_id?: string; harness?: Harness }>({
       query: object({ session_id: text, harness: { enum: ['pi', 'codex'] } }),
     }),
     async (c) => {
@@ -285,10 +300,12 @@ function registerModels(app: HttpApp, services: ApiServices): void {
 
       if (id) required(services, id);
 
-      const current = id ? services.sessions.snapshot(id).view.model : null;
-      const models = await services.sessions.availableModels(id, current, harness);
+      const models = await services.sessions.availableModels(id, harness);
 
-      if (!id) return c.json({ models, thinking_levels: thinkingLevels });
+      if (!id) {
+        const catalog = harness ? models : botModels(services, models);
+        return c.json({ models: catalog, thinking_levels: thinkingLevels });
+      }
 
       const supported = await services.sessions.command(id, {
         type: 'get_available_thinking_levels',

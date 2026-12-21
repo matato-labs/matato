@@ -79,11 +79,10 @@ export class CodexEvents {
   private reported?: JsonObject;
   private settled = false;
 
-  private readonly emit: (event: PiEvent) => void;
-
-  constructor(emit: (event: PiEvent) => void) {
-    this.emit = emit;
-  }
+  constructor(
+    private readonly emit: (event: PiEvent) => void,
+    private readonly redact: (message: string) => string = (message) => message,
+  ) {}
 
   /** Translate a notification, ignoring unrelated app-server activity. */
   notify(method: string, params: JsonObject): void {
@@ -227,7 +226,8 @@ export class CodexEvents {
     this.reported = undefined;
   }
 
-  private finish(reason: 'stop' | 'error' | 'aborted', error?: string): void {
+  private finish(reason: 'stop' | 'error' | 'aborted', diagnostic?: string): void {
+    const error = diagnostic && this.redact(diagnostic);
     this.settled = true;
 
     for (const [id, tool] of this.tools)

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Message, RuntimeStart } from '../domain/sessions/index.ts';
 import type { HarnessOptions } from '../harness/options.ts';
+import type { transcriptWriter } from '../storage/transcriptWriter.ts';
 import { systemPrompt } from '../prompt.ts';
 import type { CodexClient, JsonObject, JsonValue } from './client.ts';
 
@@ -42,9 +43,10 @@ export async function openThread(
   client: CodexClient,
   options: HarnessOptions,
   start: RuntimeStart,
-  url?: string,
+  transcript: ReturnType<typeof transcriptWriter>,
 ) {
   const { workingDirectory, databasePath, memoryDirectory } = options;
+  const url = options.baseUrl?.();
   const developerInstructions = systemPrompt({
     workingDirectory,
     databasePath,
@@ -63,8 +65,8 @@ export async function openThread(
     ...(start.model ? { model: start.model.replace(/^(?:openai-)?codex\//, '') } : {}),
   });
   const threadId = identifier(result.thread);
-  const items = start.history?.flatMap(historyItem);
-  if (items?.length) await client.request('thread/inject_items', { threadId, items });
+  const items = transcript.flatMapMessages(historyItem);
+  if (items.length) await client.request('thread/inject_items', { threadId, items });
   if (typeof result.model !== 'string') throw new Error('Missing Codex model');
   return { threadId, model: result.model };
 }

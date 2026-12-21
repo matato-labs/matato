@@ -21,3 +21,12 @@ Feature: Workspace harness settings
     And workspace harness "codex" with model "mock/default" is rejected
     And workspace harness "codex" with model "codex/" is rejected
     And the workspace uses "codex" with model "codex/gpt"
+
+  Scenario: Model previews cannot select an invalid harness or override a session
+    Then the model preview query "harness=other" is rejected
+    And the model preview query "session_id=example&harness=pi" is rejected
+
+  Scenario: Codex is unavailable during model discovery
+    Given the workspace backend has no Codex executable on its path
+    Then the Codex model preview fails without exposing process details
+    And the workspace uses "pi" without a model

@@ -12,6 +12,7 @@ import {
   Field,
   Loading,
   ModelOptions,
+  modelThinkingLevels,
   Page,
   useAction,
   useResource,
@@ -180,12 +181,12 @@ function AgentOverrides({
   models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
-  const selected = models.find((entry) => entry.provider + '/' + entry.id === value.model);
-  const levels = selected?.thinking_levels ?? thinkingLevels;
   const inactive =
     value.model &&
     models.length &&
     value.model.startsWith('codex/') !== (models[0].provider === 'codex');
+  const levels = modelThinkingLevels(models, inactive ? null : value.model);
+
   return (
     <section className="py-4" aria-labelledby={`${prefix}-overrides-heading`}>
       <h3 id={`${prefix}-overrides-heading`} className="mb-5 text-sm font-medium text-muted">
@@ -207,11 +208,8 @@ function AgentOverrides({
             value={value.model || ''}
             onChange={(event) => {
               const model = event.target.value || null;
-              const supported = models.find(
-                (entry) => entry.provider + '/' + entry.id === model,
-              )?.thinking_levels;
-              const reset =
-                supported && value.thinking_level && !supported.includes(value.thinking_level);
+              const supported = modelThinkingLevels(models, model);
+              const reset = value.thinking_level && !supported.includes(value.thinking_level);
               setValue({ ...value, model, thinking_level: reset ? null : value.thinking_level });
             }}
           >

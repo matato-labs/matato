@@ -11,6 +11,7 @@ import {
   Field,
   Loading,
   ModelOptions,
+  modelThinkingLevels,
   Page,
   useAction,
   useResource,
@@ -202,11 +203,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           disabled={action.pending}
           onChange={(event) => {
             const harness = event.target.value === 'codex' ? 'codex' : 'pi';
-            const level =
-              harness === 'codex' && ['off', 'minimal'].includes(value.thinking_level)
-                ? 'low'
-                : value.thinking_level;
-            setValue({ ...value, harness, model: null, thinking_level: level });
+            setValue({ ...value, harness, model: null });
           }}
         >
           <option value="pi">Pi</option>
@@ -269,17 +266,17 @@ function DefaultsModel({
   setValue: (value: Configuration) => void;
   errors?: Array<string>;
 }) {
-  const harness = value.harness ?? 'pi';
+  const { harness } = value;
   const name = harness === 'codex' ? 'Codex' : 'Pi';
   const models = useResource(useCallback(() => api.models(undefined, harness), [harness]));
 
-  function levelsFor(model: string | null) {
-    const selected = models.value?.models.find((entry) =>
-      model ? entry.provider + '/' + entry.id === model : entry.isDefault,
-    );
-    return selected?.thinking_levels ?? thinkingLevels;
-  }
-  const levels = levelsFor(value.model);
+  const available = models.value?.models ?? [];
+  const levels = modelThinkingLevels(available, value.model);
+
+  // The default model's supported levels arrive after the harness changes.
+  useEffect(() => {
+    if (!levels.includes(value.thinking_level)) setValue({ ...value, thinking_level: levels[0] });
+  }, [levels, value, setValue]);
 
   return (
     <>
@@ -296,21 +293,11 @@ function DefaultsModel({
           aria-invalid={!!errors}
           id="configuration-model"
           value={value.model || ''}
-          onChange={(event) => {
-            const model = event.target.value || null;
-            const supported = levelsFor(model);
-            setValue({
-              ...value,
-              model,
-              thinking_level: supported.includes(value.thinking_level)
-                ? value.thinking_level
-                : supported[0],
-            });
-          }}
+          onChange={(event) => setValue({ ...value, model: event.target.value || null })}
         >
           <ModelOptions
             defaultLabel={name + ' default'}
-            models={models.value?.models ?? []}
+            models={available}
             current={value.model || ''}
           />
         </select>

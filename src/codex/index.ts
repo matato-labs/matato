@@ -7,7 +7,7 @@ import { CodexRuntime } from './runtime.ts';
 function startWorker(options: HarnessOptions, start: RuntimeStart) {
   const url = options.baseUrl?.();
   if (options.bridge && !url) throw new Error('Codex bridge URL is not ready');
-  const transcript = transcriptWriter(start.session.session_file);
+  const transcript = transcriptWriter(start.session.session_file, start.session.pi_session_id);
   const sessionId = start.session.id;
   let generation = start.generation;
   const release = () => {

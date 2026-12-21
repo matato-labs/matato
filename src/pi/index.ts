@@ -10,8 +10,8 @@ import { safeChildEnvironment, type ChildEnvironment } from './environment.ts';
 
 import type {
   Model,
-  PiPort,
-  PiRuntime,
+  HarnessPort,
+  HarnessRuntime,
   RpcCommand,
   RuntimeStart,
 } from '../domain/sessions/index.ts';
@@ -105,7 +105,7 @@ function argumentsFor(
   return args;
 }
 
-function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
+function startRuntime(options: PiOptions, start: RuntimeStart): HarnessRuntime {
   let generation = start.generation;
   let revoked = false;
   const baseUrl = options.baseUrl?.();
@@ -201,7 +201,7 @@ function startRuntime(options: PiOptions, start: RuntimeStart): PiRuntime {
  * @param options - Worker executable, directories, environment, and bridge settings.
  * @returns The Pi runtime port; workers start only when requested.
  */
-export function createPi(options: PiOptions): PiPort {
+export function createPi(options: PiOptions): HarnessPort {
   let discovery: PiProcess | undefined;
   let discovering: Promise<Array<Model>> | undefined;
   let cancel: (() => void) | undefined;

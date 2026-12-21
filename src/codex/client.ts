@@ -14,6 +14,9 @@ import { stopServer } from './stopServer.ts';
 
 export type { JsonObject, JsonValue } from '../domain/sessions/index.ts';
 
+/** An explicit refusal, distinct from an unacknowledged request. */
+export class CodexRejection extends Error {}
+
 type Pending = {
   resolve(result: JsonObject): void;
   reject(error: Error): void;
@@ -139,7 +142,7 @@ export class CodexClient {
 
   private async call(method: string, params: JsonObject): Promise<JsonObject> {
     if (this.failure) throw this.failure;
-    if (this.pending.size >= 64) throw new Error('Too many pending Codex requests');
+    if (this.pending.size >= 64) throw new CodexRejection('Too many pending Codex requests');
     const id = ++this.sequence;
     this.write({ id, method, params });
     return new Promise((resolve, reject) => {
@@ -154,7 +157,7 @@ export class CodexClient {
   private write(record: JsonObject): void {
     if (this.failure) throw this.failure;
     const line = JSON.stringify(record) + '\n';
-    if (Buffer.byteLength(line) > 16_777_216) throw new Error('Codex request too large');
+    if (Buffer.byteLength(line) > 16_777_216) throw new CodexRejection('Codex request too large');
     this.child.stdin.write(line);
   }
 
@@ -190,12 +193,16 @@ export class CodexClient {
     this.pending.delete(id);
     clearTimeout(pending.timer);
     if (object(error) && typeof error.message === 'string')
-      pending.reject(new Error(redactDiagnostics(error.message, this.environment)));
+      pending.reject(new CodexRejection(this.redact(error.message)));
     else if (object(result)) pending.resolve(result);
     else pending.reject(new Error('Invalid Codex response'));
   }
 
-  private fail(error: Error): void {
+  /** Scrub worker diagnostics before publishing or persisting them. */
+  redact = (message: string): string => redactDiagnostics(message, this.environment);
+
+  /** Fence a failed worker and report its exit after cleanup. */
+  fail(error: Error): void {
     if (this.failure) return;
     this.failure = error;
     void this.stop().then(

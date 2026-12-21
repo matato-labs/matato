@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { Then, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 
 import type { Configuration } from '../../../src/shared/apiTypes.ts';
 import type { BackendWorld } from './backend.steps.ts';
@@ -19,6 +19,27 @@ async function configuration({ bed }: BackendWorld) {
 
   return settings.configuration;
 }
+
+Then<BackendWorld>('the model preview query {string} is rejected', async function (query: string) {
+  const response = await this.bed.request('/api/ui/models?' + query);
+
+  assert.equal(response.status, 422);
+});
+
+Given<BackendWorld>('the workspace backend has no Codex executable on its path', async function () {
+  this.bed.environment.PATH = this.bed.root;
+  await this.bed.restart();
+});
+
+Then<BackendWorld>(
+  'the Codex model preview fails without exposing process details',
+  async function () {
+    const response = await this.bed.request('/api/ui/models?harness=codex');
+
+    assert.equal(response.status, 422);
+    assert.deepEqual(await response.json(), { error: 'Operation failed' });
+  },
+);
 
 When<BackendWorld>('I save workspace harness {string}', async function (harness: string) {
   assert.equal(await save(this, harness), 204);

@@ -1,3 +1,5 @@
+import type { Harness } from '../settings/index.ts';
+
 import type { VoiceCallStore } from './voiceCalls.ts';
 
 import type { SessionNotification } from './notificationTypes.ts';
@@ -533,7 +535,6 @@ export interface TranscriptsPort {
 }
 
 export type RuntimeStart = {
-  history?: Array<Message>;
   session: Session;
   profile: AgentProfile | null;
   model: string | null;
@@ -559,8 +560,6 @@ export type RuntimeStart = {
    */
   onFailure?(error: string): void;
 };
-
-export type PiRuntime = HarnessRuntime;
 
 export interface HarnessRuntime {
   /**
@@ -591,8 +590,6 @@ export interface HarnessRuntime {
   setGeneration(generation: string): void;
 }
 
-export type PiPort = HarnessPort;
-
 export interface HarnessPort {
   /**
    * Start a runtime for persisted session metadata.
@@ -607,7 +604,7 @@ export interface HarnessPort {
    * @returns The available model catalog.
    * @throws An error if model discovery fails.
    */
-  discoverModels(harness?: 'pi' | 'codex'): Promise<Array<Model>>;
+  discoverModels(harness?: Harness): Promise<Array<Model>>;
 
   /**
    * Fence and close factory-owned discovery resources, leaving session stop handles independent.

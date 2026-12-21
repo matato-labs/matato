@@ -1,3 +1,4 @@
+import { capMessage } from '../domain/sessions/index.ts';
 import type {
   Message,
   Model,
@@ -11,7 +12,7 @@ import type {
 import type { HarnessOptions } from '../harness/options.ts';
 import { hostContextPrompt } from '../prompt.ts';
 import type { transcriptWriter } from '../storage/transcriptWriter.ts';
-import type { CodexClient, JsonObject } from './client.ts';
+import { CodexRejection, type CodexClient, type JsonObject } from './client.ts';
 import { CodexEvents } from './events.ts';
 import { identifier, openThread } from './thread.ts';
 
@@ -25,6 +26,14 @@ function rejected(error: string): RpcResponse {
 
 type Prompt = Extract<RpcCommand, { type: 'prompt' | 'steer' | 'follow_up' }>;
 
+type Turn = {
+  model: string;
+  id?: string;
+  response: Promise<JsonObject>;
+  pending: Array<{ method: string; params: JsonObject }>;
+  events: CodexEvents;
+};
+
 function notificationTurn(method: string, params: JsonObject) {
   if (method === 'turn/completed' || method === 'turn/started') return identifier(params.turn);
   return typeof params.turnId === 'string' ? params.turnId : undefined;
@@ -33,11 +42,9 @@ function notificationTurn(method: string, params: JsonObject) {
 /** Adapt the session command protocol to one Codex app-server thread. */
 export class CodexRuntime {
   private threadId = '';
-  private turnId?: string;
-  private events?: CodexEvents;
+  private turn?: Turn;
   private model!: Model;
   private level: ThinkingLevel;
-  private readonly messages: Array<Message>;
 
   constructor(
     private readonly client: CodexClient,
@@ -46,29 +53,30 @@ export class CodexRuntime {
     private readonly transcript: ReturnType<typeof transcriptWriter>,
   ) {
     this.level = start.thinkingLevel;
-    this.messages = [...(start.history ?? [])];
   }
 
   notify(method: string, params: JsonObject) {
-    if (!this.events || params.threadId !== this.threadId) return;
+    const turn = this.turn;
+    if (!turn || params.threadId !== this.threadId) return;
+
+    // Notifications can share a read with the response or trail a previous turn.
+    if (!turn.id) {
+      turn.pending.push({ method, params });
+      return;
+    }
+
     const id = notificationTurn(method, params);
-    if (this.turnId && id && id !== this.turnId) return;
-    if (method === 'turn/started') this.turnId = id;
-    this.events.notify(method, params);
+    if (!id || id === turn.id) turn.events.notify(method, params);
   }
 
   private emit = (event: PiEvent) => {
-    if (event.type === 'agent_settled') {
-      this.turnId = undefined;
-      this.events = undefined;
-    }
+    if (event.type === 'agent_settled') this.turn = undefined;
     if (event.type === 'message_end') {
       const message =
         event.message.role === 'assistant'
-          ? { ...event.message, provider: 'codex', model: this.model.id }
+          ? { ...event.message, provider: 'codex', model: this.turn?.model }
           : event.message;
       this.transcript.append({ type: 'message', message });
-      this.messages.push(message);
       this.start.onEvent({ ...event, message });
       return;
     }
@@ -95,12 +103,7 @@ export class CodexRuntime {
 
   private async state() {
     if (!this.threadId) {
-      const thread = await openThread(
-        this.client,
-        this.options,
-        this.start,
-        this.options.baseUrl?.(),
-      );
+      const thread = await openThread(this.client, this.options, this.start, this.transcript);
       this.threadId = thread.threadId;
       const models = await this.client.models();
       this.select(
@@ -113,12 +116,12 @@ export class CodexRuntime {
     return success({
       model: this.model,
       thinkingLevel: this.level,
-      isStreaming: Boolean(this.events),
+      isStreaming: Boolean(this.turn),
     });
   }
 
   private async prompt(command: Prompt) {
-    if (this.events) return rejected('A Codex turn is already running');
+    if (this.turn) return rejected('A Codex turn is already running');
     const text = command.hostContext
       ? hostContextPrompt(command.hostContext, command.message)
       : command.message;
@@ -138,24 +141,52 @@ export class CodexRuntime {
         ...images.map((image) => ({ ...image, type: 'image' as const })),
       ],
     };
-    const events = new CodexEvents(this.emit);
-    this.events = events;
-    this.emit({ type: 'agent_start' });
-    this.emit({ type: 'message_end', message });
+    const model = this.model.id;
+    const turn: Turn = {
+      model,
+      events: new CodexEvents(this.emit, this.client.redact),
+      pending: [],
+      response: Promise.resolve().then(() => {
+        this.emit({ type: 'agent_start' });
+        this.emit({ type: 'message_end', message });
+
+        return this.client.request('turn/start', {
+          threadId: this.threadId,
+          input,
+          model,
+          effort: this.level === 'off' ? 'none' : this.level,
+        });
+      }),
+    };
+    this.turn = turn;
+
     try {
-      const result = await this.client.request('turn/start', {
-        threadId: this.threadId,
-        input,
-        model: this.model.id,
-        effort: this.level === 'off' ? 'none' : this.level,
-      });
-      if (this.events === events) this.turnId = identifier(result.turn);
+      turn.id = identifier((await turn.response).turn);
+      if (!turn.id) throw new Error('Missing Codex turn ID');
+      for (const { method, params } of turn.pending) this.notify(method, params);
+      turn.pending.length = 0;
       return success({ disposition: 'started' });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Codex turn failed';
-      events.fail(message);
-      return rejected(message);
+      if (error instanceof CodexRejection) {
+        turn.events.fail(error.message);
+        return rejected(error.message);
+      }
+
+      // Only a refusal is safe to settle. Let the dispatcher retain uncertainty.
+      this.client.fail(error instanceof Error ? error : new Error('Codex turn failed'));
+      throw error;
     }
+  }
+
+  private async abort() {
+    const turn = this.turn;
+    if (!turn) return success();
+
+    if (!turn.id) await turn.response;
+    if (this.turn === turn && turn.id)
+      await this.client.request('turn/interrupt', { threadId: this.threadId, turnId: turn.id });
+
+    return success();
   }
 
   private async query(command: RpcCommand): Promise<RpcResponse> {
@@ -165,7 +196,9 @@ export class CodexRuntime {
       case 'get_commands':
         return success({ commands: [] });
       case 'get_messages':
-        return success({ messages: this.messages });
+        return success({
+          messages: this.transcript.flatMapMessages((message) => [capMessage(message)]),
+        });
       case 'get_available_models':
         return success({ models: await this.client.models() });
       case 'get_available_thinking_levels':
@@ -202,12 +235,7 @@ export class CodexRuntime {
         this.emit({ type: 'session_info_changed', name: command.name });
         return success();
       case 'abort':
-        if (this.turnId)
-          await this.client.request('turn/interrupt', {
-            threadId: this.threadId,
-            turnId: this.turnId,
-          });
-        return success();
+        return this.abort();
       case 'prompt':
       case 'steer':
       case 'follow_up':
