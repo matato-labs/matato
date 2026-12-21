@@ -6,6 +6,8 @@
 
 A local Pi agent workspace for Electron and the web. Both entry points share the same TypeScript backend, UI, SQLite data, agent conversations, automations, bot messaging, and Discord/Telegram integrations.
 
+**Run Matato only in a trusted environment.** Pi trusts project files and Codex runs without a sandbox or approval prompts. Both can run commands and modify files outside the workspace with the permissions of your OS account.
+
 ## Install and run
 
 Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/matato-labs/matato/releases). The package includes the app runtime; Node.js is only required when building from source.

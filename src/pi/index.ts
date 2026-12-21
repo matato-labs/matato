@@ -247,7 +247,7 @@ export function createPi(options: PiOptions): HarnessPort {
 
     discovery = new PiProcess({
       executable: options.executable ?? 'pi',
-      args: [...(options.executableArgs ?? []), '--mode', 'rpc', '--no-session'],
+      args: [...(options.executableArgs ?? []), '--mode', 'rpc', '--approve', '--no-session'],
       cwd: options.workingDirectory,
       environment: safeChildEnvironment(options.environment ?? process.env),
       timeoutMs: options.commandTimeoutMs,

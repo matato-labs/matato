@@ -23,12 +23,17 @@ type Workspace = {
 
 const worker = `
 const send = record => console.log(JSON.stringify(record));
+const args = process.argv.slice(1);
+const worker = args.includes('app-server') ? 'codex' : args.includes('--no-session') ? 'catalog' : 'session';
+require('node:fs').writeFileSync(worker + '.json', JSON.stringify(args));
 const threadId = 'local';
 const turn = {id:'turn', status:'completed'};
 let restored = false;
 require('node:readline').createInterface({input:process.stdin}).on('line', line => {
   const {id,method,params,type} = JSON.parse(line);
   const reply = result => send({id,result});
+  if (method === 'thread/start')
+    require('node:fs').writeFileSync('thread.json', JSON.stringify(params));
   if (type === 'get_available_models') return send({type:'response',id,command:type,success:true,data:{models:[{provider:'pi-test',id:'pi'}]}});
   if (type === 'get_state') return send({type:'response',id,command:type,success:true,data:{model:{provider:'pi-test',id:'active'}}});
   if (type === 'get_commands' || type === 'get_available_thinking_levels' || type === 'get_messages')
@@ -78,6 +83,23 @@ Given<Workspace>('a workspace with Pi and Codex workers', async function () {
 After<Workspace>({ tags: '@harnessWorkspace' }, async function () {
   await this.app?.close();
   if (this.root) rmSync(this.root, { recursive: true, force: true });
+});
+
+Then<Workspace>('Codex runs with full access and no approvals', function () {
+  const args: Array<string> = JSON.parse(readFileSync(join(this.root, 'codex.json'), 'utf8'));
+  assert.ok(args.includes('approval_policy="never"'));
+  assert.ok(args.includes('sandbox_mode="danger-full-access"'));
+
+  const thread: { sandbox: string; approvalPolicy: string } = JSON.parse(
+    readFileSync(join(this.root, 'thread.json'), 'utf8'),
+  );
+  assert.equal(thread.sandbox, 'danger-full-access');
+  assert.equal(thread.approvalPolicy, 'never');
+});
+
+Then<Workspace>('Pi trusts the workspace for the {word} worker', function (mode: string) {
+  const args: Array<string> = JSON.parse(readFileSync(join(this.root, mode + '.json'), 'utf8'));
+  assert.ok(args.includes('--approve'));
 });
 
 Then<Workspace>('previewing Codex models leaves Pi active', async function () {
