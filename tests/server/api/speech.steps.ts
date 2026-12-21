@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 import WebSocket, { WebSocketServer } from 'ws';
 
+import { correctTranscript } from '../../../src/pi/correctTranscript.ts';
 import { speak } from '../../../src/providers/openai/textToSpeech.ts';
 import { startSpeech } from '../../support/speech.ts';
 
@@ -12,6 +14,7 @@ interface SpeechWorld {
   cleanup: AsyncDisposableStack;
   response: Response;
   failure?: string;
+  piArgs?: Array<string>;
   url: string;
   headers: WebSocket.ClientOptions;
   request: string;
@@ -49,6 +52,12 @@ function sendSamples(socket: WebSocket, failure?: string) {
 Given<SpeechWorld>('a speech gateway with a local Realtime speaker', async function () {
   this.cleanup = new AsyncDisposableStack();
   this.speech = await startSpeech((close) => this.cleanup.defer(close));
+  this.speech.correctTranscript.mockImplementation((text, signal) =>
+    correctTranscript(text, signal, (args, options) => {
+      this.piArgs = args;
+      return spawn(process.execPath, ['-e', mockPi, this.failure ?? 'success'], options);
+    }),
+  );
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   this.cleanup.defer(() => {
     for (const socket of server.clients) socket.terminate();
@@ -80,33 +89,45 @@ After<SpeechWorld>('@oneTimeSpeech', async function () {
   await this.cleanup.disposeAsync();
 });
 
+Given<SpeechWorld>('the host has an OpenAI API key', function () {
+  const previous = process.env.OPENAI_API_KEY;
+  this.cleanup.defer(() => {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  });
+  process.env.OPENAI_API_KEY = 'test-host-key';
+});
+
 Given<SpeechWorld>('Luna returns {string}', function (result: string) {
   this.failure = result;
 });
 
-function completion(failure?: string) {
-  if (failure === 'error') return new Response(null, { status: 429 });
-  const message = {
-    content: failure === 'empty' ? ' ' : 'Editable draft',
-    refusal: failure === 'refusal' ? 'Cannot correct' : null,
-  };
-  return Response.json({
-    choices: [{ finish_reason: failure === 'incomplete' ? 'length' : 'stop', message }],
-  });
-}
+const mockPi = `
+  const mode = process.argv[1];
+  if ('OPENAI_API_KEY' in process.env) process.exit(1);
+  const input = require('node:fs').readFileSync(0, 'utf8');
+  if (input !== JSON.stringify({ transcript: 'Editable editable draft' })) process.exit(1);
+  if (mode === 'error') process.exit(1);
+  if (mode === 'timeout') setInterval(() => {}, 1000);
+  else {
+    const transcript = mode === 'empty' ? ' ' : 'Editable draft';
+    const result = mode === 'extra fields' ? { transcript, error: 'failed' } : { transcript };
+    const text = mode === 'refusal' ? 'Cannot correct' : JSON.stringify(result);
+    const message = {
+      role: 'assistant',
+      provider: mode === 'wrong provider' ? 'openai' : 'openai-codex',
+      model: mode === 'wrong model' ? 'other' : 'gpt-6-luna',
+      stopReason: mode === 'incomplete' ? 'length' : 'stop',
+      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }],
+    };
+    if (mode === 'array text') message.content[1].text = [text];
+    if (mode === 'tool call') message.content.push({ type: 'toolCall' });
+    console.log(JSON.stringify({ type: 'message_end', message }));
+  }
+`;
 
 When<SpeechWorld>('I dictate a single WebM recording', async function () {
   this.speech.provider.mockResolvedValueOnce(Response.json({ text: 'Editable editable draft' }));
-  if (this.failure === 'timeout') {
-    this.speech.provider.mockImplementationOnce(
-      (_url, options) =>
-        new Promise((_resolve, reject) => {
-          options?.signal?.addEventListener('abort', () => reject(new Error('Timeout')));
-        }),
-    );
-  } else {
-    this.speech.provider.mockResolvedValueOnce(completion(this.failure));
-  }
   this.response = await this.speech.post('transcriptions', {
     body: new Blob([Uint8Array.of(0, 128, 255)], { type: 'audio/webm;codecs=opus' }),
   });
@@ -132,24 +153,24 @@ Then<SpeechWorld>(
   },
 );
 
-Then<SpeechWorld>('Luna proofreads only the transcript with reasoning disabled', async function () {
-  expect(this.speech.provider).toHaveBeenCalledTimes(2);
-  const request = new Request(...this.speech.provider.mock.calls[1]);
-  expect(request.url).toBe('https://api.openai.com/v1/chat/completions');
-  expect(request.headers.get('authorization')).toBe('Bearer saved-token');
-  expect(await request.json()).toMatchObject({
-    model: 'gpt-6-luna',
-    reasoning_effort: 'none',
-    store: false,
-    messages: [
-      { role: 'system', content: expect.stringContaining('Proofread') },
-      { role: 'user', content: 'Editable editable draft' },
-    ],
-  });
+Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', function () {
+  expect(this.speech.provider).toHaveBeenCalledTimes(1);
+  expect(this.piArgs).toEqual(
+    expect.arrayContaining([
+      '--no-session',
+      '--no-tools',
+      '--no-extensions',
+      '--no-context-files',
+      '--no-mcp',
+    ]),
+  );
+  expect(this.piArgs?.join(' ')).toContain('--model openai-codex/gpt-6-luna --thinking off');
+  expect(this.piArgs?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
 });
 
 Then<SpeechWorld>('the original transcript remains editable', async function () {
-  expect(this.speech.provider).toHaveBeenCalledTimes(2);
+  expect(this.speech.provider).toHaveBeenCalledTimes(1);
+  expect(this.piArgs).toBeDefined();
   expect(await this.response.json()).toEqual({ text: 'Editable editable draft' });
 });
 
@@ -162,6 +183,7 @@ When<SpeechWorld>('I dictate a silent recording', async function () {
 
 Then<SpeechWorld>('no transcript is sent for proofreading', async function () {
   expect(this.speech.provider).toHaveBeenCalledTimes(1);
+  expect(this.piArgs).toBeUndefined();
   expect(await this.response.json()).toEqual({ text: ' ' });
 });
 

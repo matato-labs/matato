@@ -3,6 +3,7 @@ import { chromium, type Page } from 'playwright';
 import { createDecisionService } from '../src/domain/decisions/index.ts';
 import { registerDecisions } from '../src/server/api/decisions.ts';
 import { createSpeechService } from '../src/domain/speech/index.ts';
+import { correctTranscript } from '../src/pi/correctTranscript.ts';
 import { openaiDecisions, openaiSpeech } from '../src/providers/openai/index.ts';
 import { registerErrors } from '../src/server/api/errors.ts';
 import { registerSpeech } from '../src/server/api/speech.ts';
@@ -26,6 +27,7 @@ async function gateway(key: string, origin: string, cleanup: AsyncDisposableStac
   const speech = createSpeechService({
     fetchSecret: () => key,
     provider: openaiSpeech,
+    correctTranscript,
   });
   cleanup.defer(() => server.close());
   cleanup.defer(() => speech.close());
