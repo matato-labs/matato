@@ -475,7 +475,7 @@ export function Composer(props: ComposerProps) {
               }
               {...pickerAccessibility(picker, mentions)}
               rows={1}
-              placeholder={`Message ${props.name || 'Pi'}…`}
+              placeholder={`Message ${props.name || 'bot'}…`}
               value={props.draft}
               onChange={(event) => change(event.currentTarget)}
               onSelect={(event) => moveCaret(event.currentTarget.selectionStart)}

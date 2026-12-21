@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { ThinkingLevel } from '../domain/settings/index.ts';
+import type { Harness, ThinkingLevel } from '../domain/settings/index.ts';
 import {
   check,
   customType,
@@ -21,6 +21,7 @@ export const settings = sqliteTable(
   'settings',
   {
     id: integer('id').primaryKey(),
+    harness: text('harness').$type<Harness>().notNull().default('pi'),
     model: text('model'),
     thinking_level: text('thinking_level').$type<ThinkingLevel>().notNull().default('off'),
     timezone: text('timezone').notNull().default('Europe/Berlin'),

@@ -600,7 +600,11 @@ export class SessionsService {
    * @returns The available model catalog.
    * @throws An error if closed or model discovery fails.
    */
-  availableModels = async (id?: string, current?: Model | null): Promise<Array<Model>> => {
+  availableModels = async (
+    id?: string,
+    current?: Model | null,
+    harness?: 'pi' | 'codex',
+  ): Promise<Array<Model>> => {
     this.assertOpen();
 
     const response = id
@@ -608,11 +612,11 @@ export class SessionsService {
       : null;
 
     if (response && !response.success)
-      throw new Error(response.error ?? 'Could not load available models from Pi.');
+      throw new Error(response.error ?? 'Could not load available models from the harness.');
 
     const models = response
       ? (response.data?.models ?? [])
-      : await this.dependencies.pi.discoverModels();
+      : await this.dependencies.harness.discoverModels(harness);
 
     return current &&
       !models.some((model) => model.id === current.id && model.provider === current.provider)
@@ -666,6 +670,7 @@ export class SessionsService {
 
     const failed = results.find((result) => result.status === 'rejected');
 
-    if (failed?.status === 'rejected') throw new Error('Pi runtime shutdown was not confirmed');
+    if (failed?.status === 'rejected')
+      throw new Error('Harness runtime shutdown was not confirmed');
   };
 }

@@ -73,6 +73,8 @@ export type AgentProfile = {
 };
 
 export type Model = {
+  thinking_levels?: Array<ThinkingLevel>;
+  isDefault?: boolean;
   id: string;
   provider: string;
   name?: string;
@@ -531,6 +533,7 @@ export interface TranscriptsPort {
 }
 
 export type RuntimeStart = {
+  history?: Array<Message>;
   session: Session;
   profile: AgentProfile | null;
   model: string | null;
@@ -557,7 +560,9 @@ export type RuntimeStart = {
   onFailure?(error: string): void;
 };
 
-export interface PiRuntime {
+export type PiRuntime = HarnessRuntime;
+
+export interface HarnessRuntime {
   /**
    * Send a command and await its correlated runtime response.
    * @param command - The RPC command to send.
@@ -586,21 +591,23 @@ export interface PiRuntime {
   setGeneration(generation: string): void;
 }
 
-export interface PiPort {
+export type PiPort = HarnessPort;
+
+export interface HarnessPort {
   /**
    * Start a runtime for persisted session metadata.
    * @param options - The session, resolved settings, generation, and event callbacks.
    * @returns The runtime command and shutdown handle.
    * @throws An error if the process cannot be started.
    */
-  start(options: RuntimeStart): PiRuntime;
+  start(options: RuntimeStart): HarnessRuntime;
 
   /**
    * Discover available models without opening a session.
    * @returns The available model catalog.
    * @throws An error if model discovery fails.
    */
-  discoverModels(): Promise<Array<Model>>;
+  discoverModels(harness?: 'pi' | 'codex'): Promise<Array<Model>>;
 
   /**
    * Fence and close factory-owned discovery resources, leaving session stop handles independent.
@@ -612,7 +619,7 @@ export interface PiPort {
 export type SessionsDependencies = {
   repository: SessionsRepository;
   transcripts: TranscriptsPort;
-  pi: PiPort;
+  harness: HarnessPort;
 
   /**
    * Find the profile owning a session.

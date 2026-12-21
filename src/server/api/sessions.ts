@@ -275,14 +275,18 @@ function registerCommands(app: HttpApp, services: ApiServices): void {
 function registerModels(app: HttpApp, services: ApiServices): void {
   app.get(
     '/api/ui/models',
-    validate<never, { session_id?: string }>({ query: object({ session_id: text }) }),
+    validate<never, { session_id?: string; harness?: 'pi' | 'codex' }>({
+      query: object({ session_id: text, harness: { enum: ['pi', 'codex'] } }),
+    }),
     async (c) => {
-      const id = c.req.valid('query').session_id;
+      const { session_id: id, harness } = c.req.valid('query');
+      if (id && harness)
+        throw new ApiError(422, 'A conversation cannot override the workspace harness');
 
       if (id) required(services, id);
 
       const current = id ? services.sessions.snapshot(id).view.model : null;
-      const models = await services.sessions.availableModels(id, current);
+      const models = await services.sessions.availableModels(id, current, harness);
 
       if (!id) return c.json({ models, thinking_levels: thinkingLevels });
 

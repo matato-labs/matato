@@ -213,9 +213,9 @@ export const api = {
    * @param sessionId - Optional live conversation to query.
    * @returns Models and any supported thinking levels.
    */
-  models: (sessionId?: string) =>
+  models: (sessionId?: string, harness?: Configuration['harness']) =>
     request<{ models: Array<Model>; thinking_levels?: Array<ThinkingLevel> }>(
-      `${base}/models${sessionId ? `?session_id=${part(sessionId)}` : ''}`,
+      `${base}/models${sessionId ? `?session_id=${part(sessionId)}` : harness ? `?harness=${harness}` : ''}`,
     ),
 
   /**

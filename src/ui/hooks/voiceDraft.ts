@@ -23,7 +23,7 @@ function pauseFor(text: string) {
 
 const silenceMs = 1000;
 const decisionTimeoutMs = 3000;
-const decisionFailure = 'Could not check your speech. Nothing was sent to Pi. Please repeat it.';
+const decisionFailure = 'Could not check your speech. Nothing was sent. Please repeat it.';
 
 async function classify(text: string, signal: AbortSignal, recheck: boolean) {
   const question = [

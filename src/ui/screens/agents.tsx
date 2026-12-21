@@ -180,18 +180,40 @@ function AgentOverrides({
   models: Array<import('../apiTypes.ts').Model>;
   errors: Record<string, Array<string>>;
 }) {
+  const selected = models.find((entry) => entry.provider + '/' + entry.id === value.model);
+  const levels = selected?.thinking_levels ?? thinkingLevels;
+  const inactive =
+    value.model &&
+    models.length &&
+    value.model.startsWith('codex/') !== (models[0].provider === 'codex');
   return (
     <section className="py-4" aria-labelledby={`${prefix}-overrides-heading`}>
       <h3 id={`${prefix}-overrides-heading`} className="mb-5 text-sm font-medium text-muted">
         Model overrides
       </h3>
       <div className="flex flex-col gap-5">
-        <Field label="Model" errors={errors.model}>
+        <Field
+          label="Model"
+          errors={errors.model}
+          hint={
+            inactive
+              ? 'This model belongs to another harness. The workspace model will be used.'
+              : undefined
+          }
+        >
           <select
             aria-invalid={!!errors.model}
             id={`${prefix}-model`}
             value={value.model || ''}
-            onChange={(event) => setValue({ ...value, model: event.target.value || null })}
+            onChange={(event) => {
+              const model = event.target.value || null;
+              const supported = models.find(
+                (entry) => entry.provider + '/' + entry.id === model,
+              )?.thinking_levels;
+              const reset =
+                supported && value.thinking_level && !supported.includes(value.thinking_level);
+              setValue({ ...value, model, thinking_level: reset ? null : value.thinking_level });
+            }}
           >
             <ModelOptions
               models={models}
@@ -214,7 +236,7 @@ function AgentOverrides({
             }
           >
             <option value="">Project default</option>
-            {thinkingLevels.map((level) => (
+            {levels.map((level) => (
               <option key={level} value={level}>
                 {level}
               </option>

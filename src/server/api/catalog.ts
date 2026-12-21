@@ -174,10 +174,10 @@ export function registerSettings(app: HttpApp, services: ApiServices): void {
   const service = services.settings;
 
   app.get('/api/ui/settings', httpOnly, (c) => {
-    const { model, thinking_level, timezone } = service.get();
+    const { harness, model, thinking_level, timezone } = service.get();
 
     return c.json({
-      configuration: { model, thinking_level, timezone },
+      configuration: { harness, model, thinking_level, timezone },
       secrets_configured: service.secretsConfigured(),
     });
   });
@@ -185,7 +185,12 @@ export function registerSettings(app: HttpApp, services: ApiServices): void {
   app.patch(
     '/api/ui/settings',
     validate<SettingsInput>({
-      body: object({ model: nullableText, thinking_level: nullableText, timezone: nullableText }),
+      body: object({
+        harness: text,
+        model: nullableText,
+        thinking_level: nullableText,
+        timezone: nullableText,
+      }),
     }),
     (c) => {
       service.update(c.req.valid('json'));

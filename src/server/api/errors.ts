@@ -68,9 +68,9 @@ const validationErrors = new Set([
 ]);
 
 const operationalErrors = new Set([
-  'Pi failed to start',
-  'Pi failed to load messages',
-  'Pi rejected the request',
+  'Harness failed to start',
+  'Harness failed to load messages',
+  'Harness rejected the request',
   'Pi is stopping',
   'Too many pending Pi commands',
   'Pi command exceeds protocol record budget',

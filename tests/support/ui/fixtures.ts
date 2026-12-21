@@ -21,6 +21,7 @@ export const models: Array<Model> = [
 ];
 
 export const configuration: Configuration = {
+  harness: 'pi',
   model: 'anthropic/claude-sonnet',
   thinking_level: 'medium',
   timezone: 'Europe/Berlin',
