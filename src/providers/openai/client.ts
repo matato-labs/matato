@@ -1,5 +1,9 @@
 export const keyName = 'OPENAI_API_KEY';
 
+export type Completion = {
+  choices?: Array<{ finish_reason: string; message: { content?: string; refusal?: string } }>;
+};
+
 type Endpoint = 'audio/transcriptions' | 'chat/completions' | 'realtime/calls';
 
 export function post(

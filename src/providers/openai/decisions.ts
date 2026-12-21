@@ -1,10 +1,6 @@
 import type { DecisionProvider } from '../../domain/decisions/index.ts';
 
-import { keyName, post } from './client.ts';
-
-type Completion = {
-  choices?: Array<{ finish_reason: string; message: { content?: string; refusal?: string } }>;
-};
+import { type Completion, keyName, post } from './client.ts';
 
 export const openaiDecisions: DecisionProvider = {
   info: { id: 'openai', label: 'OpenAI', keyName, sharedWith: 'Voice' },

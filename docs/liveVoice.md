@@ -6,7 +6,7 @@ Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The hos
 
 ## Dictate and Listen without a call
 
-**Dictate** records one message (up to two minutes or 10 MiB). Select **Stop recording** to send the recording through the host for [transcription](https://developers.openai.com/api/docs/guides/speech-to-text) with `gpt-transcribe`. Review and edit the draft before sending it. Dictate never submits a message to Pi.
+**Dictate** records one message (up to two minutes or 10 MiB). Select **Stop recording** to send the recording through the host for [transcription](https://developers.openai.com/api/docs/guides/speech-to-text) with `gpt-transcribe`. The host sends the transcript to `gpt-6-luna` with reasoning disabled to correct recognition errors, grammar, and punctuation. If correction fails or exceeds 2.5 seconds, Dictate keeps the original transcript. Review and edit the draft before sending it. Dictate never submits a message to Pi.
 
 **Listen** reads a written reply without microphone access. Matato sends speakable text to the host in short passages. For each passage the host opens an OpenAI Realtime WebSocket, requests speech from `gpt-realtime-2.1-mini` (Marin), and returns a 24 kHz mono WAV clip to the browser. Neither feature starts a live call or requires WebRTC.
 
