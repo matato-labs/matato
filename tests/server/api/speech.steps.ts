@@ -80,8 +80,33 @@ After<SpeechWorld>('@oneTimeSpeech', async function () {
   await this.cleanup.disposeAsync();
 });
 
+Given<SpeechWorld>('Luna returns {string}', function (result: string) {
+  this.failure = result;
+});
+
+function completion(failure?: string) {
+  if (failure === 'error') return new Response(null, { status: 429 });
+  const message = {
+    content: failure === 'empty' ? ' ' : 'Editable draft',
+    refusal: failure === 'refusal' ? 'Cannot correct' : null,
+  };
+  return Response.json({
+    choices: [{ finish_reason: failure === 'incomplete' ? 'length' : 'stop', message }],
+  });
+}
+
 When<SpeechWorld>('I dictate a single WebM recording', async function () {
-  this.speech.provider.mockResolvedValueOnce(Response.json({ text: 'Editable draft' }));
+  this.speech.provider.mockResolvedValueOnce(Response.json({ text: 'Editable editable draft' }));
+  if (this.failure === 'timeout') {
+    this.speech.provider.mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('Timeout')));
+        }),
+    );
+  } else {
+    this.speech.provider.mockResolvedValueOnce(completion(this.failure));
+  }
   this.response = await this.speech.post('transcriptions', {
     body: new Blob([Uint8Array.of(0, 128, 255)], { type: 'audio/webm;codecs=opus' }),
   });
@@ -106,6 +131,39 @@ Then<SpeechWorld>(
     expect(await file.bytes()).toEqual(Uint8Array.of(0, 128, 255));
   },
 );
+
+Then<SpeechWorld>('Luna proofreads only the transcript with reasoning disabled', async function () {
+  expect(this.speech.provider).toHaveBeenCalledTimes(2);
+  const request = new Request(...this.speech.provider.mock.calls[1]);
+  expect(request.url).toBe('https://api.openai.com/v1/chat/completions');
+  expect(request.headers.get('authorization')).toBe('Bearer saved-token');
+  expect(await request.json()).toMatchObject({
+    model: 'gpt-6-luna',
+    reasoning_effort: 'none',
+    store: false,
+    messages: [
+      { role: 'system', content: expect.stringContaining('Proofread') },
+      { role: 'user', content: 'Editable editable draft' },
+    ],
+  });
+});
+
+Then<SpeechWorld>('the original transcript remains editable', async function () {
+  expect(this.speech.provider).toHaveBeenCalledTimes(2);
+  expect(await this.response.json()).toEqual({ text: 'Editable editable draft' });
+});
+
+When<SpeechWorld>('I dictate a silent recording', async function () {
+  this.speech.provider.mockResolvedValueOnce(Response.json({ text: ' ' }));
+  this.response = await this.speech.post('transcriptions', {
+    body: new Blob(['silence'], { type: 'audio/webm' }),
+  });
+});
+
+Then<SpeechWorld>('no transcript is sent for proofreading', async function () {
+  expect(this.speech.provider).toHaveBeenCalledTimes(1);
+  expect(await this.response.json()).toEqual({ text: ' ' });
+});
 
 Then<SpeechWorld>('the speaker does not connect', function () {
   expect(this.speech.speak).not.toHaveBeenCalled();

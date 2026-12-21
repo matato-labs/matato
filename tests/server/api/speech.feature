@@ -6,7 +6,25 @@ Feature: Dictate a draft and listen to a reply without a call
   Scenario: Dictate preserves the original recording for file transcription
     When I dictate a single WebM recording
     Then the file transcription model receives the recording and returns editable text
+    And Luna proofreads only the transcript with reasoning disabled
     And the speaker does not connect
+
+  Scenario Outline: Dictate keeps the original text if proofreading fails
+    Given Luna returns "<result>"
+    When I dictate a single WebM recording
+    Then the original transcript remains editable
+
+    Examples:
+      | result     |
+      | incomplete |
+      | refusal    |
+      | empty      |
+      | error      |
+      | timeout    |
+
+  Scenario: Silence needs no proofreading
+    When I dictate a silent recording
+    Then no transcript is sent for proofreading
 
   Scenario: Listen reads just the requested text as one WAV file
     When I listen to a reply after replacing the saved token
