@@ -2,6 +2,8 @@ import { voiceLimit } from '../shared/speech.ts';
 
 export const correctionModel = 'gpt-6-luna';
 
+type ContentBlock = { type: string; text?: string };
+
 type Event = {
   type: string;
   message?: {
@@ -9,7 +11,7 @@ type Event = {
     provider: string;
     model: string;
     stopReason: string;
-    content: Array<{ type: string; text?: string }>;
+    content: Array<ContentBlock>;
   };
 };
 
@@ -23,17 +25,19 @@ export function transcriptCorrection(line: string, original: string) {
   )
     return original;
 
-  const content = message.content.filter((block) => block.type === 'text');
-  if (content.length !== 1 || !content[0].text) return original;
-  return parseTranscript(content[0].text, original);
+  return parseTranscript(message.content, original);
 }
 
-function parseTranscript(json: string, original: string) {
-  try {
-    const result: { transcript?: string } = JSON.parse(json);
-    const text = result.transcript?.trim();
-    return text && text.length <= voiceLimit ? text : original;
-  } catch {
-    return original;
-  }
+function parseTranscript(blocks: Array<ContentBlock>, original: string) {
+  const content = blocks.filter((block) => block.type !== 'thinking');
+  if (content.length !== 1) return original;
+
+  const block = content[0];
+  if (block.type !== 'text' || typeof block.text !== 'string') return original;
+
+  const result: { transcript?: string } = JSON.parse(block.text);
+  if (typeof result?.transcript !== 'string' || Object.keys(result).length !== 1) return original;
+
+  const text = result.transcript.trim();
+  return text && text.length <= voiceLimit ? text : original;
 }

@@ -53,11 +53,9 @@ Given<SpeechWorld>('a speech gateway with a local Realtime speaker', async funct
   this.cleanup = new AsyncDisposableStack();
   this.speech = await startSpeech((close) => this.cleanup.defer(close));
   this.speech.correctTranscript.mockImplementation((text, signal) =>
-    correctTranscript(text, signal, (args) => {
+    correctTranscript(text, signal, (args, options) => {
       this.piArgs = args;
-      return spawn(process.execPath, ['-e', mockPi, this.failure ?? 'success'], {
-        stdio: ['pipe', 'pipe', 'ignore'],
-      });
+      return spawn(process.execPath, ['-e', mockPi, this.failure ?? 'success'], options);
     }),
   );
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -91,26 +89,39 @@ After<SpeechWorld>('@oneTimeSpeech', async function () {
   await this.cleanup.disposeAsync();
 });
 
+Given<SpeechWorld>('the host has an OpenAI API key', function () {
+  const previous = process.env.OPENAI_API_KEY;
+  this.cleanup.defer(() => {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  });
+  process.env.OPENAI_API_KEY = 'test-host-key';
+});
+
 Given<SpeechWorld>('Luna returns {string}', function (result: string) {
   this.failure = result;
 });
 
 const mockPi = `
   const mode = process.argv[1];
+  if ('OPENAI_API_KEY' in process.env) process.exit(1);
   const input = require('node:fs').readFileSync(0, 'utf8');
   if (input !== JSON.stringify({ transcript: 'Editable editable draft' })) process.exit(1);
   if (mode === 'error') process.exit(1);
   if (mode === 'timeout') setInterval(() => {}, 1000);
   else {
     const transcript = mode === 'empty' ? ' ' : 'Editable draft';
-    const text = mode === 'refusal' ? 'Cannot correct' : JSON.stringify({ transcript });
+    const result = mode === 'extra fields' ? { transcript, error: 'failed' } : { transcript };
+    const text = mode === 'refusal' ? 'Cannot correct' : JSON.stringify(result);
     const message = {
       role: 'assistant',
-      provider: 'openai-codex',
+      provider: mode === 'wrong provider' ? 'openai' : 'openai-codex',
       model: mode === 'wrong model' ? 'other' : 'gpt-6-luna',
       stopReason: mode === 'incomplete' ? 'length' : 'stop',
-      content: [{ type: 'text', text }],
+      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }],
     };
+    if (mode === 'array text') message.content[1].text = [text];
+    if (mode === 'tool call') message.content.push({ type: 'toolCall' });
     console.log(JSON.stringify({ type: 'message_end', message }));
   }
 `;

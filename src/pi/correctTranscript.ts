@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process';
+import { spawn, type SpawnOptionsWithStdioTuple } from 'node:child_process';
 
 import { voiceLimit } from '../shared/speech.ts';
 import { safeChildEnvironment } from './environment.ts';
 import { JsonlFramer } from './framer.ts';
+import { signalProcessGroup } from './processOwnership.ts';
 import { correctionModel, transcriptCorrection } from './transcriptCorrection.ts';
 
 const instructions = [
@@ -41,10 +42,20 @@ function readChunk(framer: JsonlFramer, chunk: Buffer, original: string) {
   }
 }
 
-function startPi(args: Array<string>) {
+const detached = process.platform !== 'win32';
+
+function startPi(
+  args: Array<string>,
+  options: SpawnOptionsWithStdioTuple<'pipe', 'pipe', 'ignore'>,
+) {
+  return spawn('pi', args, options);
+}
+
+function spawnLuna(start: typeof startPi) {
   const env = safeChildEnvironment(process.env);
   delete env.OPENAI_API_KEY;
-  return spawn('pi', args, {
+  return start(args, {
+    detached,
     env,
     stdio: ['pipe', 'pipe', 'ignore'],
     windowsHide: true,
@@ -53,9 +64,22 @@ function startPi(args: Array<string>) {
 
 /** Read the completed answer without waiting for Pi's CLI shutdown delay. */
 async function runLuna(text: string, signal: AbortSignal, start: typeof startPi) {
-  const child = start(args);
+  const child = spawnLuna(start);
   const framer = new JsonlFramer(256 * 1024);
-  const stop = () => child.kill('SIGKILL');
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+
+    // A wrapper's descendants can keep stdout open after the wrapper exits.
+    child.stdout.destroy();
+    if (detached && child.pid) {
+      void signalProcessGroup(child.pid, 'SIGKILL').catch(() => child.kill('SIGKILL'));
+    } else {
+      child.kill('SIGKILL');
+    }
+  };
+
   signal.addEventListener('abort', stop, { once: true });
   child.once('error', () => child.stdout.destroy());
   child.stdin.once('error', stop);
