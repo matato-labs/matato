@@ -194,7 +194,7 @@ Then<SpeechWorld>('Codex proofreads only the transcript with Luna thinking off',
     ]),
   );
   expect(this.args?.at(-1)).toBe('-');
-  expect(this.args?.join(' ')).toContain('--sandbox read-only');
+  expect(this.args).toContain('--dangerously-bypass-approvals-and-sandbox');
   expect(this.args?.join(' ')).toContain('--disable shell_tool');
   expect(this.args?.join(' ')).toContain('--model gpt-6-luna');
   expect(this.args?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
@@ -206,6 +206,7 @@ Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', fu
   expect(this.args).toEqual(
     expect.arrayContaining([
       '--no-session',
+      '--approve',
       '--no-tools',
       '--no-extensions',
       '--no-context-files',

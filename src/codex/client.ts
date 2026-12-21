@@ -85,6 +85,8 @@ export class CodexClient {
       'stdio://',
       '-c',
       'approval_policy="never"',
+      '-c',
+      'sandbox_mode="danger-full-access"',
     ];
     this.child = spawn(options.executable ?? 'codex', args, {
       cwd: options.workingDirectory,

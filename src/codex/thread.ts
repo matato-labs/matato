@@ -59,7 +59,7 @@ export async function openThread(
     cwd: workingDirectory,
     ephemeral: true,
     approvalPolicy: 'never',
-    sandbox: 'workspace-write',
+    sandbox: 'danger-full-access',
     developerInstructions,
     ...(url && options.bridge ? { config: bridgeConfig(url, start.session.id) } : {}),
     ...(start.model ? { model: start.model.replace(/^(?:openai-)?codex\//, '') } : {}),
