@@ -54,7 +54,7 @@ Use a Pi CLI with MCP support. Run as the app user in the active [workspace](des
 Replace the sample URL with a trusted endpoint. Check existing registrations first.
 
 ```sh
-cd ~/.config/matato-pi/workspace
+cd ~/.config/matato/workspace
 pi mcp list
 pi mcp add --local t3-code --url http://127.0.0.1:1234/mcp
 pi mcp list

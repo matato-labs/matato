@@ -38,7 +38,7 @@ export class WorkspaceWindow {
     const window = this.getWindow();
 
     window.hide();
-    window.setTitle(`Matato Pi · Connecting: ${label}`);
+    window.setTitle(`Matato · Connecting: ${label}`);
     let responseCode = 0;
     const navigated = (_event: Electron.Event, _url: string, code: number) => {
       if (current()) responseCode = code;
@@ -59,7 +59,7 @@ export class WorkspaceWindow {
       ]);
       if (!current()) return;
       if (responseCode >= 400) throw new Error('The server returned an HTTP error.');
-      window.setTitle(`Matato Pi · ${label}`);
+      window.setTitle(`Matato · ${label}`);
       this.focus();
     } finally {
       clearTimeout(timer);
@@ -69,7 +69,7 @@ export class WorkspaceWindow {
 
   setLabel(label: string) {
     this.label = label;
-    if (this.window && !this.window.isDestroyed()) this.window.setTitle(`Matato Pi · ${label}`);
+    if (this.window && !this.window.isDestroyed()) this.window.setTitle(`Matato · ${label}`);
   }
 
   stop() {
@@ -100,7 +100,7 @@ export class WorkspaceWindow {
     registerWorkspaceMicrophone(window, () => this.origin);
     window.webContents.on('page-title-updated', (event) => {
       event.preventDefault();
-      window.setTitle(`Matato Pi · ${this.label}`);
+      window.setTitle(`Matato · ${this.label}`);
     });
     window.webContents.on('will-navigate', (event, destination) => {
       if (new URL(destination).origin === this.origin) return;

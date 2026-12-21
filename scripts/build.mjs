@@ -55,7 +55,7 @@ await cp('pi-package/skills', 'dist/piPackage/skills', { recursive: true });
 await writeFile(
   'dist/piPackage/package.json',
   JSON.stringify({
-    name: 'matato-pi-tools',
+    name: 'matato-tools',
     version,
     private: true,
     type: 'module',

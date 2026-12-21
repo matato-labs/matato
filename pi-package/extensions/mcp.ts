@@ -3,11 +3,7 @@ import { randomUUID } from "node:crypto";
 
 /** Register only in this Pi process. Never write session credentials to the workspace. */
 export default function register(pi: Pick<ExtensionAPI, "registerMcpServer">) {
-  const {
-    PORT: port = "",
-    MATATO_PI_BRIDGE_TOKEN: token,
-    MATATO_PI_SESSION_ID: session,
-  } = process.env;
+  const { PORT: port = "", MATATO_BRIDGE_TOKEN: token, MATATO_SESSION_ID: session } = process.env;
   if (
     !token ||
     !session ||
@@ -23,9 +19,9 @@ export default function register(pi: Pick<ExtensionAPI, "registerMcpServer">) {
     url: `http://127.0.0.1:${port}/api/internal/mcp`,
     headers: {
       Authorization: `Bearer ${token}`,
-      "X-Matato-Pi-Session": session,
+      "X-Matato-Session": session,
       // A reloaded client can reuse numeric JSON-RPC IDs.
-      "X-Matato-Pi-Client": randomUUID(),
+      "X-Matato-Client": randomUUID(),
     },
     exposure: "direct",
     timeout: 90,

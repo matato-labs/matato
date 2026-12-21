@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Matato Pi
+Name=Matato
 Comment=Local Pi agent workspace
-Exec=matato-pi
-Icon=matatoPi
+Exec=matato
+Icon=matato
 Terminal=false
 Categories=Development;
-StartupWMClass=matatoPi
+StartupWMClass=matato

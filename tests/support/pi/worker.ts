@@ -20,7 +20,7 @@ function argument(name: string): string | undefined {
 }
 
 const configured = JSON.parse(readFileSync(argument('--mock-scenario')!, 'utf8')) as PiScenario;
-const applicationSessionId = process.env.MATATO_PI_SESSION_ID ?? null;
+const applicationSessionId = process.env.MATATO_SESSION_ID ?? null;
 const scenario = { ...configured, ...configured.sessions?.[applicationSessionId ?? ''] };
 const logPath = argument('--mock-log')!;
 const sessionFile = argument('--session');

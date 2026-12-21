@@ -274,7 +274,7 @@ function ConnectionForm({ initial, action, saved, cancel }: ConnectionFormProps)
       </Field>
       <Field
         label="Server URL"
-        hint="The HTTPS address of a running Matato Pi server, not this device. Saving stores the address only."
+        hint="The HTTPS address of a running Matato server, not this device. Saving stores the address only."
       >
         <input
           required

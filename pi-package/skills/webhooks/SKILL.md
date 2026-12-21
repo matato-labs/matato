@@ -3,11 +3,11 @@ name: webhooks
 description: Manage the current bot's inbound event webhooks with webhook_list, webhook_create, webhook_update, webhook_delete and webhook_rotate. Use for external event triggers, webhook instructions, enabling, disabling, deleting or rotating webhook tokens.
 ---
 
-# Matato Pi webhooks
+# Matato webhooks
 
 Use the webhook tools, not UI endpoints, SQL, files or another event listener.
 The tools connect to the running server at `http://127.0.0.1:$PORT` (default 4000).
-Matato Pi supplies `MATATO_PI_BRIDGE_TOKEN` and `MATATO_PI_SESSION_ID`; never request, print or pass these credentials as tool/model input. Missing or stale context is an error, not a reason to bypass authentication.
+Matato supplies `MATATO_BRIDGE_TOKEN` and `MATATO_SESSION_ID`; never request, print or pass these credentials as tool/model input. Missing or stale context is an error, not a reason to bypass authentication.
 
 The server derives ownership from the authenticated, current-generation session of an active bot. Tools can manage only that bot's webhooks. Do not supply or guess agent IDs or session IDs. This differs from automation tools, which see all jobs.
 

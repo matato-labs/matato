@@ -47,7 +47,7 @@ function actionDispatch(actions: HttpApp) {
     (method, path, body) => {
       const headers = new Headers({
         authorization: c.req.header('authorization')!,
-        'x-matato-pi-session': sessionId,
+        'x-matato-session': sessionId,
       });
       if (body) headers.set('content-type', 'application/json');
       const request = new Request(`http://localhost/api/${path}`, {
@@ -65,7 +65,7 @@ function actionDispatch(actions: HttpApp) {
 const recent = new WeakMap<BridgeScope, Set<string>>();
 
 function admit(c: HttpContext, services: ApiServices, id: string | number) {
-  const client = c.req.header('x-matato-pi-client');
+  const client = c.req.header('x-matato-client');
   if (!client) return String(id);
   if (!/^[a-f0-9-]{36}$/.test(client)) return;
 
@@ -92,10 +92,7 @@ function createServer(
   services: ApiServices,
   dispatch: ReturnType<typeof actionDispatch>,
 ) {
-  const server = new Server(
-    { name: 'matato-pi', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  );
+  const server = new Server({ name: 'matato', version: '1.0.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: catalog }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId }) => {
     const tool = tools.find(({ name }) => name === params.name);

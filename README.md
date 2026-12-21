@@ -1,4 +1,4 @@
-# Matato Pi
+# Matato
 
 <p align="center">
   <img src="docs/makerspace.png" alt="Two Matato mascots working at computers in a neon-lit makerspace" />
@@ -8,30 +8,30 @@ A local Pi agent workspace for Electron and the web. Both entry points share the
 
 ## Install and run
 
-Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/LeonFelipeCordero/matato-pi/releases). The package includes the app runtime; Node.js is only required when building from source.
+Install the Pi CLI and configure its provider credentials first. Download the package for your OS and architecture from [GitHub Releases](https://github.com/matato-labs/matato/releases). The package includes the app runtime; Node.js is only required when building from source.
 
 On Debian/Ubuntu, install the downloaded `.deb` with `sudo apt install ./<package>.deb`, then run:
 
 ```sh
-matato-pi           # Open the desktop app
-matato-pi backend   # Start only the backend at http://127.0.0.1:4000
-matato-pi --help    # Show CLI usage
+matato           # Open the desktop app
+matato backend   # Start only the backend at http://127.0.0.1:4000
+matato --help    # Show CLI usage
 ```
 
-For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `matato-pi`. On macOS, use `"./Matato Pi.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
+For a ZIP, extract and keep the full app folder. On Linux, use `./resources/launcher.sh` in that folder instead of `matato`. On macOS, use `"./Matato.app/Contents/Resources/launcher.sh"`. Open the desktop app from your OS app launcher, or use the launcher without arguments. Stop a foreground backend with `Ctrl+C`.
 
 ## MCP configuration for Matato bots
 
 To add an MCP server only for Matato bots, register it in Matato's workspace:
 
 ```sh
-cd ~/.config/matato-pi/workspace
+cd ~/.config/matato/workspace
 # Replace the example URL with your server's actual MCP endpoint.
 pi mcp add --local t3-code --url http://127.0.0.1:1234/mcp
 pi mcp list
 ```
 
-Run as Matato's OS user, then restart the bot sessions. For development, use `~/.config/matato-pi-dev/workspace`; for a custom data directory, use `<data-directory>/workspace`.
+Run as Matato's OS user, then restart the bot sessions. For development, use `~/.config/matato-dev/workspace`; for a custom data directory, use `<data-directory>/workspace`.
 
 `--local` writes `.pi/mcp.json` in that workspace. Bots still load global configuration from `~/.pi/agent/`. If you already added this server globally, remove it with `pi mcp remove t3-code` first.
 

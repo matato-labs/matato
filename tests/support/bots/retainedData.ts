@@ -36,7 +36,7 @@ interface RetainedChannelWork {
 /** Observe retained storage only; every test mutation must enter a public API. */
 export function retainedData(bed: TestBed, agentId: number) {
   const sqlite = new Database(
-    join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3'),
     { readonly: true, fileMustExist: true },
   );
 

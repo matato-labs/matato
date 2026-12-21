@@ -16,7 +16,7 @@ function initializeCustomPackage(customPackage: string) {
       join(customPackage, 'package.json'),
       JSON.stringify(
         {
-          name: 'matato-pi-custom',
+          name: 'matato-custom',
           private: true,
           type: 'module',
           keywords: ['pi-package'],
@@ -30,6 +30,24 @@ function initializeCustomPackage(customPackage: string) {
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
   }
+}
+
+function existingPath(current: string, previous: string): string {
+  return !existsSync(current) && existsSync(previous) ? previous : current;
+}
+
+const databaseName = 'matato.sqlite3';
+const previousDatabaseName = 'matato-pi.sqlite3';
+
+function defaultDataPath(config: string, suffix: string): string {
+  const current = join(config, `matato${suffix}`);
+  const previous = join(config, `matato-pi${suffix}`);
+
+  // An unrelated app can already use the new directory. Check for our database.
+  if (!existsSync(join(current, databaseName)) && existsSync(join(previous, previousDatabaseName)))
+    return previous;
+
+  return existingPath(current, previous);
 }
 
 /**
@@ -46,7 +64,7 @@ export function applicationPaths(options: {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const production = process.env.NODE_ENV === 'PROD';
   let data = expand(
-    options.dataDirectory ?? join(homedir(), '.config', production ? 'matato-pi' : 'matato-pi-dev'),
+    options.dataDirectory ?? defaultDataPath(join(homedir(), '.config'), production ? '' : '-dev'),
   );
   let sessions = expand(
     options.sessionDirectory ??
@@ -73,7 +91,7 @@ export function applicationPaths(options: {
     sessions,
     workspace,
     customPackage,
-    database: join(data, 'matato-pi.sqlite3'),
+    database: existingPath(join(data, databaseName), join(data, previousDatabaseName)),
     memory,
     tools,
     ui: options.uiDirectory ?? join(root, 'dist', 'ui'),

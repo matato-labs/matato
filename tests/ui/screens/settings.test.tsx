@@ -72,7 +72,7 @@ it('delivers bot notices after browser permission and worker readiness', async (
       );
     });
     expect(showNotification).toHaveBeenCalledExactlyOnceWith(
-      'Matato Pi',
+      'Matato',
       expect.objectContaining({ body: 'A bot finished work.', icon: '/appIcon.png' }),
     );
 

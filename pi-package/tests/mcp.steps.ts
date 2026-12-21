@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import register from "../extensions/mcp.ts";
 
 const worker = {
-  MATATO_PI_SESSION_ID: "session_test",
-  MATATO_PI_BRIDGE_TOKEN: "test-token",
+  MATATO_SESSION_ID: "session_test",
+  MATATO_BRIDGE_TOKEN: "test-token",
   PORT: "4321",
 };
 
@@ -43,8 +43,8 @@ Then<World>("each registration uses the worker credentials and a distinct client
     assert.equal(config.url, "http://127.0.0.1:4321/api/internal/mcp");
     assert.equal(config.exposure, "direct");
     assert.equal(config.headers?.Authorization, "Bearer test-token");
-    assert.equal(config.headers?.["X-Matato-Pi-Session"], "session_test");
-    const client = config.headers?.["X-Matato-Pi-Client"];
+    assert.equal(config.headers?.["X-Matato-Session"], "session_test");
+    const client = config.headers?.["X-Matato-Client"];
     assert.ok(client);
     clients.add(client);
   }

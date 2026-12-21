@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-11-05T06:57:40.000Z",
-  "title": "Design System: Matato Pi",
+  "title": "Design System: Matato",
   "extensions": {
     "colorMeta": {
       "light-canvas": { "role": "neutral", "displayName": "Light white canvas", "tonalRamp": ["oklch(15% 0 0)", "oklch(26.43% 0 0)", "oklch(37.86% 0 0)", "oklch(49.29% 0 0)", "oklch(60.71% 0 0)", "oklch(72.14% 0 0)", "oklch(83.57% 0 0)", "oklch(95% 0 0)"] },

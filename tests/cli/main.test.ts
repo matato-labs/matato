@@ -15,7 +15,7 @@ test.for<Array<string>>([[], ['--help'], ['-h'], ['help']])(
     const result = await cli.exited;
 
     expect(result.code).toBe(0);
-    expect(cli.stdout).toContain('Usage: matato-pi backend [--tailscale]');
+    expect(cli.stdout).toContain('Usage: matato backend [--tailscale]');
     expect(cli.stdout).not.toContain('listening on');
     expect(cli.stderr).toBe('');
   },
@@ -30,7 +30,7 @@ test.for<Array<string>>([['invalid'], ['backend', '--invalid'], ['backend', 'ext
     const result = await cli.exited;
 
     expect(result.code).toBe(1);
-    expect(cli.stderr).toContain('Invalid command. Run matato-pi --help.');
+    expect(cli.stderr).toContain('Invalid command. Run matato --help.');
     expect(cli.stdout).toBe('');
   },
 );
@@ -49,7 +49,7 @@ test('CLI shutdown closes the listener and terminates an active Pi worker', asyn
     .toBe('working');
   const workers = bed.pi.records().filter((record) => record.type === 'start');
   expect(workers).toHaveLength(1);
-  expect(bed.cli.stdout).toContain(`Matato Pi listening on ${bed.url}`);
+  expect(bed.cli.stdout).toContain(`Matato listening on ${bed.url}`);
 
   await bed.cli.stop();
 

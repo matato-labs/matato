@@ -11,7 +11,7 @@ test('serves static files with spaces and Unicode in their URL', async ({
   expect,
   onTestFinished,
 }) => {
-  const directory = await mkdtemp(join(tmpdir(), 'matato-pi-pages-'));
+  const directory = await mkdtemp(join(tmpdir(), 'matato-pages-'));
   const server = createHttpServer();
   onTestFinished(async () => {
     await server.close();

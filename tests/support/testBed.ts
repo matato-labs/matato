@@ -15,7 +15,7 @@ interface TestBedOptions {
 }
 
 export async function createTestBed(scenario: PiScenario = {}, options: TestBedOptions = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'matato-pi-e2e-'));
+  const root = mkdtempSync(join(tmpdir(), 'matato-e2e-'));
   const pi = createMockPi(root, scenario);
   const environment = { ...createEnvironment(root, pi.path), ...options.environment };
   const launch = () => runCli(['backend'], environment, options.imports);

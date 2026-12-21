@@ -42,14 +42,14 @@ export const automationTools: Array<McpTool> = [
     name: 'automation_list',
     label: 'List automations',
     description:
-      'List all matato-pi automations, including IDs and agent associations. Only change jobs requested by the user.',
+      'List all matato automations, including IDs and agent associations. Only change jobs requested by the user.',
     parameters: listSchema,
     execute: (_, ctx) => apiResult(ctx, 'GET', 'automations'),
   },
   {
     name: 'automation_get',
     label: 'Get automation',
-    description: 'Read one matato-pi automation by ID before changing it.',
+    description: 'Read one matato automation by ID before changing it.',
     parameters: idSchema,
     execute: ({ id }, ctx) => apiResult(ctx, 'GET', `automations/${id}`),
   },
@@ -57,7 +57,7 @@ export const automationTools: Array<McpTool> = [
     name: 'automation_create',
     label: 'Create automation',
     description:
-      "Create a scheduled matato-pi job for the current agent, ENABLED by default. Requires agent context. Each run uses a fresh independent session. Successful results enter this bot's standing conversation through a durable turn. Channel bots automatically deliver the standing conversation's assistant response to their configured target; agent configuration controls execution.",
+      "Create a scheduled matato job for the current agent, ENABLED by default. Requires agent context. Each run uses a fresh independent session. Successful results enter this bot's standing conversation through a durable turn. Channel bots automatically deliver the standing conversation's assistant response to their configured target; agent configuration controls execution.",
     parameters: createSchema,
     execute: (args, ctx) =>
       apiResult(ctx, 'POST', 'automations', { enabled: true, ...args, agent_id: ctx.agentId }),
@@ -74,7 +74,7 @@ export const automationTools: Array<McpTool> = [
     name: 'automation_delete',
     label: 'Delete automation',
     description:
-      'Permanently delete one matato-pi automation by ID, only when requested. Does not cancel an already running job.',
+      'Permanently delete one matato automation by ID, only when requested. Does not cancel an already running job.',
     parameters: idSchema,
     execute: ({ id }, ctx) => apiResult(ctx, 'DELETE', `automations/${id}`),
   },

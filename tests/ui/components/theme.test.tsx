@@ -5,7 +5,7 @@ import { ThemePicker, ThemeProvider } from '../../../src/ui/components/theme.tsx
 import { staticUi } from '../../support/ui/render.tsx';
 
 it.each(['light', 'dark'])('renders the %s theme provider and picker', (theme) => {
-  localStorage.setItem('matato-pi-theme', theme);
+  localStorage.setItem('matato-theme', theme);
   expect(
     staticUi(
       <ThemeProvider>

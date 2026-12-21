@@ -10,7 +10,7 @@ fixture=tests/support/matatoTestingFixture.ts
 start() {
   local key archive
   read -r key _ < <(sha256sum package-lock.json)
-  archive="$HOME/.cache/matato-pi-replay/$key.tar.gz"
+  archive="$HOME/.cache/matato-replay/$key.tar.gz"
   if [[ ! -f $archive ]]; then
     echo 'Dependencies missing. Run .matato-testing/prepareLocal.sh CONTAINER_ID on the host.' >&2
     return 1
@@ -51,7 +51,7 @@ stop() {
   for ((i=0; i<200; i++)); do
     if [[ -s $state/exit ]]; then
       # The fixture closes the CLI, workers, and provider before it returns.
-      if [[ $(< "$state/exit") == 0 ]] && ! compgen -G "$TMPDIR/matato-pi-e2e-*" >/dev/null; then
+      if [[ $(< "$state/exit") == 0 ]] && ! compgen -G "$TMPDIR/matato-e2e-*" >/dev/null; then
         return 0
       fi
       break

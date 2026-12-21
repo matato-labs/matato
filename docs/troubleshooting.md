@@ -1,4 +1,4 @@
-# Troubleshoot Matato Pi
+# Troubleshoot Matato
 
 Identify the machine, OS user and [data directory](desktopRunbook.md) first.
 Use **Settings → Diagnostics** when available. For startup failures, inspect the active
@@ -6,10 +6,10 @@ data directory's `logs/` locally. Keep transcripts, credentials and logs private
 
 ## The app will not start
 
-- **No display:** use `matato-pi backend` on a headless host. Open the private web app
+- **No display:** use `matato backend` on a headless host. Open the private web app
   after the listening message.
 - **Port occupied:** look for a running desktop or backend first. Stop it normally.
-  If a different application owns port 4000, try `PORT=4100 matato-pi backend`.
+  If a different application owns port 4000, try `PORT=4100 matato backend`.
   Never change ports to bypass an active workspace owner.
 - **Shutdown unconfirmed:** do not restart or reuse the directory while a worker might
   still run. Send Ctrl+C again to retry [backend cleanup](../src/server/main.ts).

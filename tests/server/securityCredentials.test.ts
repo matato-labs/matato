@@ -22,7 +22,7 @@ test.each(['generation', 'revocation', 'stop'] as const)(
         method: 'POST',
         headers: {
           authorization: `Bearer ${token}`,
-          'x-matato-pi-session': session.id,
+          'x-matato-session': session.id,
           'content-type': 'application/json',
         },
         body: JSON.stringify({ key }),

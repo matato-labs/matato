@@ -14,7 +14,7 @@ function captureCredential(bed: TestBed) {
   const script = readFileSync(launcher, 'utf8');
   const credential = join(bed.root, 'mcp-credential');
   const probe = `import {writeFileSync} from 'node:fs';
-    const token = process.env.MATATO_PI_BRIDGE_TOKEN;
+    const token = process.env.MATATO_BRIDGE_TOKEN;
     if (token) writeFileSync(${JSON.stringify(credential)}, token, {mode: 0o600});`;
   const preload = join(bed.root, 'credential.mjs');
   writeFileSync(preload, probe);
@@ -46,7 +46,7 @@ export async function connectMcp(bed: TestBed) {
       method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,
-        'x-matato-pi-session': session.id,
+        'x-matato-session': session.id,
         accept: 'application/json, text/event-stream',
         'mcp-protocol-version': '2025-11-25',
         ...headers,

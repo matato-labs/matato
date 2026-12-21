@@ -40,6 +40,7 @@ export function createNativeSecretStore({
   dataDir: string;
   entryFactory?: NativeEntryFactory;
 }): SecretStorePort {
+  // Keep the existing service ID so upgrades do not lose stored credentials.
   const namespace = `matato-pi:${createHash('sha256').update(realpathSync(dataDir)).digest('hex')}`;
   // Pin the persistent backend; never silently use Linux's volatile kernel keyring.
   const options: EntryOptions = { linux: { store: 'secret-service' } };

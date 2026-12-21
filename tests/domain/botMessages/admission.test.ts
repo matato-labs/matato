@@ -79,7 +79,7 @@ test.concurrent('invalid delegation is atomic and receipts remain private to the
               { path: '/api/internal/threads' },
               {
                 path: `/api/internal/bot-messages?id=${receipt.messageId}`,
-                headers: { 'x-matato-pi-session': sender.session.id },
+                headers: { 'x-matato-session': sender.session.id },
               },
             ],
             text: 'Foreign receipts remain hidden.',

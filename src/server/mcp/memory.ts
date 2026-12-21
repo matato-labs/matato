@@ -12,7 +12,7 @@ import type { McpTool } from './types.ts';
 
 const schema = Type.Object(
   {
-    path: Type.String({ description: 'Markdown path relative to MATATO_PI_MEMORY_DIR.' }),
+    path: Type.String({ description: 'Markdown path relative to MATATO_MEMORY_DIR.' }),
     oldText: Type.String({
       description: 'Exact unique text to replace. Empty only to create a missing file.',
     }),
@@ -154,7 +154,7 @@ export const memoryMutateTool: McpTool = {
     const configuredRoot = paths.memory;
 
     if (!configuredRoot || !isAbsolute(configuredRoot))
-      throw new LocalToolError('An absolute MATATO_PI_MEMORY_DIR is required.');
+      throw new LocalToolError('An absolute MATATO_MEMORY_DIR is required.');
     if (process.platform !== 'linux')
       throw new LocalToolError('Memory mutations require Linux flock.');
 

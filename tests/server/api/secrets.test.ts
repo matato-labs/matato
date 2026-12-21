@@ -168,8 +168,8 @@ test.concurrent('only an authenticated matching Pi session reads values; public 
   const requests = [
     secretRequest(key),
     secretRequest('missing-secret'),
-    secretRequest(key, { 'x-matato-pi-session': other.id }),
-    secretRequest(key, { 'x-matato-pi-session': '' }),
+    secretRequest(key, { 'x-matato-session': other.id }),
+    secretRequest(key, { 'x-matato-session': '' }),
     secretRequest(key, { authorization: 'Bearer forged-test-token' }),
     secretRequest(key, { authorization: '' }),
   ];

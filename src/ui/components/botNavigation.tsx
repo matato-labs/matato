@@ -11,7 +11,7 @@ import { Feedback, useAction } from './common.tsx';
 import { BotRole } from './botRole.tsx';
 import { BotAvatar } from './botAvatar.tsx';
 
-const dragType = 'application/x-matato-pi';
+const dragType = 'application/x-matato';
 
 function BotLink({ agent, selected }: { agent: Agent; selected: boolean }) {
   const status = agent.is_working ? ' — Working' : agent.has_unread ? ' — New answer' : '';

@@ -125,7 +125,7 @@ test.concurrent(
         internalRequest(suffix, { method: 'PATCH', json: { name: 'Stolen' } }),
         internalRequest(`${suffix}/rotate`, { method: 'POST', json: {} }),
         internalRequest(suffix, { method: 'DELETE', json: {} }),
-        internalRequest('', { headers: { 'x-matato-pi-session': sender.session.id } }),
+        internalRequest('', { headers: { 'x-matato-session': sender.session.id } }),
         internalRequest('', { headers: { authorization: 'Bearer forged' } }),
         internalRequest('', {
           method: 'POST',

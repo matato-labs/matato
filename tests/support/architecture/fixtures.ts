@@ -31,7 +31,7 @@ export function projectFixture(
   overrides: Record<string, string> = {},
   options: { defaults?: boolean; paths?: Record<string, Array<string>> } = {},
 ): string {
-  const root = mkdtempSync(join(tmpdir(), 'matato-pi-architecture-'));
+  const root = mkdtempSync(join(tmpdir(), 'matato-architecture-'));
   roots.push(root);
   mkdirSync(join(root, 'src'), { recursive: true });
   const defaults =

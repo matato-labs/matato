@@ -48,7 +48,7 @@ export async function scheduledJobs(bed: TestBed) {
 export function automationSources(bed: TestBed, agentId: number) {
   // The public catalog omits source; observe provenance without changing application data.
   const sqlite = new Database(
-    join(bed.environment.HOME!, '.config', 'matato-pi-dev', 'matato-pi.sqlite3'),
+    join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3'),
     { readonly: true, fileMustExist: true },
   );
   try {
