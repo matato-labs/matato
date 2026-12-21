@@ -113,6 +113,12 @@ Given<SpeechWorld>('Codex is selected for dictation', function () {
   this.harness = 'codex';
 });
 
+Given<SpeechWorld>('the workspace harness lookup fails during proofreading', function () {
+  this.speech.correctTranscript.mockImplementationOnce(() => {
+    throw new Error('Workspace settings unavailable');
+  });
+});
+
 const mockHarness = `
   const [command, mode] = process.argv.slice(1);
   if ('OPENAI_API_KEY' in process.env) process.exit(1);
@@ -125,8 +131,11 @@ const mockHarness = `
     const result = mode === 'extra fields' ? { transcript, error: 'failed' } : { transcript };
     const text = mode === 'refusal' ? 'Cannot correct' : JSON.stringify(result);
     if (command === 'codex') {
+      console.log(JSON.stringify({ type: 'item.completed', item: { type: 'reasoning' } }));
       const item = { type: 'agent_message', text };
+      if (mode === 'tool call') item.type = 'command_execution';
       console.log(JSON.stringify({ type: 'item.completed', item }));
+      if (mode === 'duplicate answers') console.log(JSON.stringify({ type: 'item.completed', item }));
       console.log(JSON.stringify({ type: mode === 'incomplete' ? 'turn.failed' : 'turn.completed' }));
       process.exit(0);
     }
@@ -175,11 +184,18 @@ Then<SpeechWorld>('Codex proofreads only the transcript with Luna thinking off',
   expect(this.args).toEqual(
     expect.arrayContaining([
       'exec',
+      '--json',
       '--ephemeral',
       '--ignore-user-config',
+      '--skip-git-repo-check',
       'model_reasoning_effort="none"',
+      'web_search="disabled"',
+      'project_doc_max_bytes=0',
     ]),
   );
+  expect(this.args?.at(-1)).toBe('-');
+  expect(this.args?.join(' ')).toContain('--sandbox read-only');
+  expect(this.args?.join(' ')).toContain('--disable shell_tool');
   expect(this.args?.join(' ')).toContain('--model gpt-6-luna');
   expect(this.args?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
 });
@@ -202,7 +218,8 @@ Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', fu
 
 Then<SpeechWorld>('the original transcript remains editable', async function () {
   expect(this.speech.provider).toHaveBeenCalledTimes(1);
-  expect(this.args).toBeDefined();
+  expect(this.speech.correctTranscript).toHaveBeenCalledTimes(1);
+  expect(this.response.status).toBe(200);
   expect(await this.response.json()).toEqual({ text: 'Editable editable draft' });
 });
 

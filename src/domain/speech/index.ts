@@ -76,7 +76,14 @@ export function createSpeechService(options: SpeechOptions) {
     transcribe(file: File, signal: AbortSignal) {
       return run(signal, async (key, active) => {
         const text = await options.provider.transcribe(key, file, active);
-        return options.correctTranscript(text, active);
+
+        try {
+          return await options.correctTranscript(text, active);
+        } catch {
+          // Harness selection can fail before the proofreading process starts.
+          active.throwIfAborted();
+          return text;
+        }
       });
     },
     speak(text: string, signal: AbortSignal) {

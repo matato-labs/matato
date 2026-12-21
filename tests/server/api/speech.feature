@@ -17,17 +17,32 @@ Feature: Dictate a draft and listen to a reply without a call
     Then the file transcription model receives the recording and returns editable text
     And Codex proofreads only the transcript with Luna thinking off
 
-  Scenario: A failed Codex turn cannot replace the draft with partial output
+  Scenario Outline: Codex keeps the draft when Luna returns <result>
     Given Codex is selected for dictation
-    And Luna returns "incomplete"
+    And Luna returns "<result>"
     When I dictate a single WebM recording
     Then the original transcript remains editable
     And Codex proofreads only the transcript with Luna thinking off
+
+    Examples:
+      | result            |
+      | incomplete        |
+      | duplicate answers |
+      | tool call         |
+      | refusal           |
+      | extra fields      |
+      | empty             |
+
+  Scenario: Dictate preserves the draft when the workspace harness cannot be read
+    Given the workspace harness lookup fails during proofreading
+    When I dictate a single WebM recording
+    Then the original transcript remains editable
 
   Scenario Outline: Dictate keeps the original text if proofreading fails
     Given Luna returns "<result>"
     When I dictate a single WebM recording
     Then the original transcript remains editable
+    And Pi proofreads only the transcript with Luna thinking off
 
     Examples:
       | result         |

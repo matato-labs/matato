@@ -71,15 +71,23 @@ function startProcess(
   return spawn(command, args, options);
 }
 
-function spawnLuna(harness: Harness, start: typeof startProcess) {
+function startCorrection(harness: Harness, start: typeof startProcess) {
   const env = safeChildEnvironment(process.env);
   delete env.OPENAI_API_KEY;
-  return start(harness, harness === 'pi' ? piArgs : codexArgs, {
+
+  const options = {
     detached,
     env,
     stdio: ['pipe', 'pipe', 'ignore'],
     windowsHide: true,
-  });
+  } satisfies SpawnOptionsWithStdioTuple<'pipe', 'pipe', 'ignore'>;
+
+  switch (harness) {
+    case 'pi':
+      return { child: start('pi', piArgs, options), parse: piCorrection };
+    case 'codex':
+      return { child: start('codex', codexArgs, options), parse: codexCorrection() };
+  }
 }
 
 function readChunk(lines: Array<string>, parse: typeof piCorrection, original: string) {
@@ -96,8 +104,7 @@ async function runLuna(
   harness: Harness,
   start: typeof startProcess,
 ) {
-  const child = spawnLuna(harness, start);
-  const parse = harness === 'codex' ? codexCorrection() : piCorrection;
+  const { child, parse } = startCorrection(harness, start);
   const framer = new JsonlFramer(256 * 1024);
   let stopped = false;
   const stop = () => {
