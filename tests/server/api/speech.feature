@@ -4,6 +4,7 @@ Feature: Dictate a draft and listen to a reply without a call
     Given a speech gateway with a local Realtime speaker
 
   Scenario: Dictate preserves the original recording for file transcription
+    Given the host has an OpenAI API key
     When I dictate a single WebM recording
     Then the file transcription model receives the recording and returns editable text
     And Pi proofreads only the transcript with Luna thinking off
@@ -15,13 +16,17 @@ Feature: Dictate a draft and listen to a reply without a call
     Then the original transcript remains editable
 
     Examples:
-      | result     |
-      | incomplete |
-      | wrong model |
-      | refusal    |
-      | empty      |
-      | error      |
-      | timeout    |
+      | result         |
+      | incomplete     |
+      | wrong provider |
+      | wrong model    |
+      | extra fields   |
+      | tool call      |
+      | array text     |
+      | refusal        |
+      | empty          |
+      | error          |
+      | timeout        |
 
   Scenario: Silence needs no proofreading
     When I dictate a silent recording
