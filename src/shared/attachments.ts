@@ -21,8 +21,12 @@ export function attachmentImageType(name: string) {
 }
 
 export const maxAttachments = 3;
-export const maxAttachmentBytes = 4 * 1024 * 1024;
-export const maxTotalAttachmentBytes = 8 * 1024 * 1024;
+const maxFileMiB = 16;
+const maxTotalMiB = 32;
+
+export const maxAttachmentBytes = maxFileMiB * 1024 * 1024;
+export const maxTotalAttachmentBytes = maxTotalMiB * 1024 * 1024;
+export const attachmentTotalError = `Attachments exceed ${maxTotalMiB} MiB together.`;
 export const maxAttachmentName = 180;
 
 export interface AttachmentUpload {
@@ -39,7 +43,7 @@ export function attachmentError(name: string, size: number): string | null {
   if (!attachmentExtensions.some((extension) => name.toLowerCase().endsWith(extension)))
     return 'Use a TXT, Markdown, CSV, PDF, JPEG, PNG, WebP, or GIF file.';
   if (!size) return 'The file is empty.';
-  if (size > maxAttachmentBytes) return 'The file exceeds 4 MiB.';
+  if (size > maxAttachmentBytes) return `The file exceeds ${maxFileMiB} MiB.`;
 
   return null;
 }
