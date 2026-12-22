@@ -223,6 +223,7 @@ function wireRuntime(options: RuntimeOptions, database: AppDatabase, secretStore
     speech: createSpeechService({
       fetchSecret: settings.fetchSecret,
       provider: openaiSpeech,
+      rewriteEnabled: process.env.MATATO_DICTATION_REWRITE === '1',
       correctTranscript: (text, signal) => correctTranscript(text, signal, settings.get().harness),
     }),
     browserOrigin: options.externalOrigin ? new URL(options.externalOrigin).origin : undefined,

@@ -16,20 +16,35 @@ interface Dictation {
   directory: string;
   runtime: ReturnType<typeof createRuntime>;
   commands: Array<string>;
+  draft: string;
+  rewriteFlag?: string;
 }
+
+Given<Dictation>('the dictation rewrite flag is {string}', function (value: string) {
+  if (value !== 'unset') this.rewriteFlag = value;
+});
 
 Given<Dictation>('a single Matato runtime with simulated speech recognition', function () {
   this.directory = mkdtempSync(join(tmpdir(), 'matato-dictation-'));
-  this.runtime = createRuntime({
-    paths: applicationPaths({
-      dataDirectory: this.directory,
-      sessionDirectory: join(this.directory, 'sessions'),
-    }),
-    bridge: createBridge(),
-    baseUrl: () => '',
-    onError: assert.fail,
-    secretStore: { configured: () => true, get: () => 'test-key', set: fn(), delete: fn() },
-  });
+  const previous = process.env.MATATO_DICTATION_REWRITE;
+  try {
+    if (this.rewriteFlag === undefined) delete process.env.MATATO_DICTATION_REWRITE;
+    else process.env.MATATO_DICTATION_REWRITE = this.rewriteFlag;
+
+    this.runtime = createRuntime({
+      paths: applicationPaths({
+        dataDirectory: this.directory,
+        sessionDirectory: join(this.directory, 'sessions'),
+      }),
+      bridge: createBridge(),
+      baseUrl: () => '',
+      onError: assert.fail,
+      secretStore: { configured: () => true, get: () => 'test-key', set: fn(), delete: fn() },
+    });
+  } finally {
+    if (previous === undefined) delete process.env.MATATO_DICTATION_REWRITE;
+    else process.env.MATATO_DICTATION_REWRITE = previous;
+  }
 });
 
 When<Dictation>('I dictate after selecting {string} in settings', async function (harness: string) {
@@ -45,12 +60,17 @@ When<Dictation>('I dictate after selecting {string} in settings', async function
   try {
     syncBuiltinESMExports();
     const recording = new File(['audio'], 'voice.webm', { type: 'audio/webm' });
-    await this.runtime.speech.transcribe(recording, new AbortController().signal);
+    this.draft = await this.runtime.speech.transcribe(recording, new AbortController().signal);
   } finally {
     provider.mockRestore();
     cli.mockRestore();
     syncBuiltinESMExports();
   }
+});
+
+Then<Dictation>('dictation returns the original draft without starting a harness', function () {
+  assert.equal(this.draft, 'draft');
+  assert.deepEqual(this.commands, []);
 });
 
 Then<Dictation>('correction requests only {string}', function (command: string) {

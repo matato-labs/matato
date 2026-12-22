@@ -6,7 +6,9 @@ Configure a Pi bot and save an OpenAI API key in **Settings → Voice**. The hos
 
 ## Dictate and Listen without a call
 
-**Dictate** records one message (up to two minutes or 10 MiB). Select **Stop recording** to send the recording through the host for [transcription](https://developers.openai.com/api/docs/guides/speech-to-text) with `gpt-transcribe`. The harness selected in workspace settings (Pi or Codex) then corrects recognition errors, grammar, and punctuation using `gpt-6-luna` with thinking off. This step uses the selected harness’s credentials and runs separately from your conversation. If correction fails or exceeds 2.5 seconds, Dictate keeps the original transcript. Review and edit the draft before sending it. Dictate never sends the draft to your bot or adds it to the conversation.
+**Dictate** records one message (up to two minutes or 10 MiB). Select **Stop recording** to send the recording through the host for [transcription](https://developers.openai.com/api/docs/guides/speech-to-text) with `gpt-transcribe`. By default, Dictate returns the original transcript immediately after transcription. Review and edit the draft before sending it. Dictate never sends the draft to your bot or adds it to the conversation.
+
+To enable optional proofreading, set `MATATO_DICTATION_REWRITE=1` on the Matato host and restart it. All other values leave proofreading off. The selected harness (Pi or Codex) uses its own credentials to run `gpt-6-luna` with thinking off. If proofreading fails or exceeds 2.5 seconds, Dictate keeps the original transcript. This flag only affects Dictate. Live calls send final transcripts directly to Decisions or the bot.
 
 **Listen** reads a written reply without microphone access. Matato sends speakable text to the host in short passages. For each passage the host opens an OpenAI Realtime WebSocket, requests speech from `gpt-realtime-2.1-mini` (Marin), and returns a 24 kHz mono WAV clip to the browser. Neither feature starts a live call or requires WebRTC.
 

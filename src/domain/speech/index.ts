@@ -19,6 +19,7 @@ export class SpeechError extends Error {
 type SpeechOptions = {
   fetchSecret(key: string): string;
   provider: SpeechProvider;
+  rewriteEnabled?: boolean;
   correctTranscript(text: string, signal: AbortSignal): Promise<string>;
 };
 
@@ -76,6 +77,8 @@ export function createSpeechService(options: SpeechOptions) {
     transcribe(file: File, signal: AbortSignal) {
       return run(signal, async (key, active) => {
         const text = await options.provider.transcribe(key, file, active);
+
+        if (!options.rewriteEnabled) return text;
 
         try {
           return await options.correctTranscript(text, active);
