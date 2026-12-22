@@ -8,7 +8,7 @@ import type {
   SessionFilters,
 } from '../../domain/sessions/index.ts';
 import { type Harness, thinkingLevels } from '../../domain/settings/index.ts';
-import type { AttachmentUpload } from '../../shared/attachments.ts';
+import { type AttachmentUpload, maxTotalAttachmentBytes } from '../../shared/attachments.ts';
 import { saveAttachments } from '../attachments.ts';
 
 import type { ApiServices } from './index.ts';
@@ -242,7 +242,11 @@ function registerCommands(app: HttpApp, services: ApiServices): void {
 
   app.post(
     '/api/ui/sessions/:id/command',
-    validate<Command>({ params: idParams, body: commandBody }),
+    validate<Command>(
+      { params: idParams, body: commandBody },
+      // Allow base64 expansion plus room for padding, filenames, prompt and JSON.
+      { limit: Math.ceil(maxTotalAttachmentBytes / 3) * 4 + 1024 * 1024 },
+    ),
     async (c) => {
       const id = c.req.param('id');
 

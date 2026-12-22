@@ -5,6 +5,7 @@ import { attachmentPrompt } from '../prompt.ts';
 
 import {
   attachmentError,
+  attachmentTotalError,
   attachmentImageType,
   maxTotalAttachmentBytes,
   type AttachmentUpload,
@@ -61,7 +62,7 @@ export async function saveAttachments(
   uploads: Array<AttachmentUpload>,
 ) {
   if (uploads.reduce((sum, { data }) => sum + uploadBytes(data), 0) > maxTotalAttachmentBytes)
-    return { error: 'Attachments exceed 8 MiB together.' } as const;
+    return { error: attachmentTotalError } as const;
 
   const files = [];
   for (const { name, data } of uploads) {

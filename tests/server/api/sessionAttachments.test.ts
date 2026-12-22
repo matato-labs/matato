@@ -124,7 +124,7 @@ test('rejected attachments leave the workspace and turn queue unchanged', async 
     { name: 'image.jpg', data: png, reason: 'extension' },
     { name: 'fake.pdf', data: Buffer.from('not a PDF'), reason: 'extension' },
     { name: 'binary.txt', data: Buffer.from([0, 255]), reason: 'UTF-8' },
-    { name: 'large.txt', data: Buffer.alloc(4 * 1024 * 1024 + 1, 'a'), reason: '4 MiB' },
+    { name: 'large.txt', data: Buffer.alloc(16 * 1024 * 1024 + 1, 'a'), reason: '16 MiB' },
   ]) {
     const rejected = await bed.request(`/api/ui/sessions/${session.id}/command`, {
       method: 'POST',

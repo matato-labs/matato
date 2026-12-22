@@ -4,6 +4,7 @@ import { Paperclip, X } from 'lucide-react';
 
 import {
   attachmentError,
+  attachmentTotalError,
   attachmentExtensions,
   maxAttachments,
   maxTotalAttachmentBytes,
@@ -69,7 +70,7 @@ export function useAttachmentControls(draft: AttachmentDraft, pending: boolean) 
 
 function selectionError(file: File, count: number, bytes: number) {
   if (count >= maxAttachments) return 'Attach up to three files.';
-  if (bytes + file.size > maxTotalAttachmentBytes) return 'Attachments exceed 8 MiB together.';
+  if (bytes + file.size > maxTotalAttachmentBytes) return attachmentTotalError;
   return attachmentError(file.name, file.size);
 }
 
