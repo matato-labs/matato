@@ -12,6 +12,7 @@ Feature: Dictation harness selection
       | unset | pi      |
       | 0     | codex   |
       | true  | pi      |
+      | 01    | codex   |
 
   Scenario: Each dictation uses the current harness without restarting Matato
     Given the dictation rewrite flag is "1"
