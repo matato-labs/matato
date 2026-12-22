@@ -7,7 +7,10 @@ import { createHttpServer } from '../../src/server/httpLifecycle.ts';
 import { protectLocalServer } from '../../src/server/security.ts';
 import { openaiSpeech } from '../../src/providers/openai/index.ts';
 
-export async function startSpeech(onClose: (cleanup: () => Promise<void>) => void) {
+export async function startSpeech(
+  onClose: (cleanup: () => Promise<void>) => void,
+  rewriteEnabled?: boolean,
+) {
   const clientFetch = globalThis.fetch;
   const provider = spyOn(globalThis, 'fetch').mockRejectedValue(
     new Error('Unexpected provider request'),
@@ -21,6 +24,7 @@ export async function startSpeech(onClose: (cleanup: () => Promise<void>) => voi
   const correctTranscript = fn(async (text: string, _signal: AbortSignal) => text);
   const speech = createSpeechService({
     fetchSecret,
+    rewriteEnabled,
     correctTranscript,
     provider: { ...openaiSpeech, speak },
   });

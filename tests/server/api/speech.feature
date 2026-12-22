@@ -3,6 +3,11 @@ Feature: Dictate a draft and listen to a reply without a call
   Background:
     Given a speech gateway with a local Realtime speaker
 
+  Scenario: Dictate skips rewriting by default
+    When I dictate a single WebM recording
+    Then Dictate returns the original transcript without invoking the harness
+
+  @dictationRewrite
   Scenario: Dictate preserves the original recording for file transcription
     Given the host has an OpenAI API key
     When I dictate a single WebM recording
@@ -10,6 +15,7 @@ Feature: Dictate a draft and listen to a reply without a call
     And Pi proofreads only the transcript with Luna thinking off
     And the speaker does not connect
 
+  @dictationRewrite
   Scenario: Dictate uses the selected Codex harness
     Given Codex is selected for dictation
     And the host has an OpenAI API key
@@ -17,6 +23,7 @@ Feature: Dictate a draft and listen to a reply without a call
     Then the file transcription model receives the recording and returns editable text
     And Codex proofreads only the transcript with Luna thinking off
 
+  @dictationRewrite
   Scenario Outline: Codex keeps the draft when Luna returns <result>
     Given Codex is selected for dictation
     And Luna returns "<result>"
@@ -33,11 +40,13 @@ Feature: Dictate a draft and listen to a reply without a call
       | extra fields      |
       | empty             |
 
+  @dictationRewrite
   Scenario: Dictate preserves the draft when the workspace harness cannot be read
     Given the workspace harness lookup fails during proofreading
     When I dictate a single WebM recording
     Then the original transcript remains editable
 
+  @dictationRewrite
   Scenario Outline: Dictate keeps the original text if proofreading fails
     Given Luna returns "<result>"
     When I dictate a single WebM recording
@@ -57,6 +66,7 @@ Feature: Dictate a draft and listen to a reply without a call
       | error          |
       | timeout        |
 
+  @dictationRewrite
   Scenario: Silence needs no proofreading
     When I dictate a silent recording
     Then no transcript is sent for proofreading

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
-import { After, Given, Then, When } from '@cucumber/cucumber';
+import { After, Before, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 import WebSocket, { WebSocketServer } from 'ws';
 
@@ -14,6 +14,7 @@ interface SpeechWorld {
   cleanup: AsyncDisposableStack;
   response: Response;
   failure?: string;
+  rewriteEnabled?: boolean;
   harness?: 'codex';
   command?: string;
   args?: Array<string>;
@@ -51,9 +52,13 @@ function sendSamples(socket: WebSocket, failure?: string) {
   }
 }
 
+Before<SpeechWorld>('@dictationRewrite', function () {
+  this.rewriteEnabled = true;
+});
+
 Given<SpeechWorld>('a speech gateway with a local Realtime speaker', async function () {
   this.cleanup = new AsyncDisposableStack();
-  this.speech = await startSpeech((close) => this.cleanup.defer(close));
+  this.speech = await startSpeech((close) => this.cleanup.defer(close), this.rewriteEnabled);
   this.speech.correctTranscript.mockImplementation((text, signal) =>
     correctTranscript(text, signal, this.harness ?? 'pi', (command, args, options) => {
       this.command = command;
@@ -216,6 +221,15 @@ Then<SpeechWorld>('Pi proofreads only the transcript with Luna thinking off', fu
   expect(this.args?.join(' ')).toContain('--model openai-codex/gpt-6-luna --thinking off');
   expect(this.args?.join(' ')).not.toMatch(/saved-token|Editable editable draft/);
 });
+
+Then<SpeechWorld>(
+  'Dictate returns the original transcript without invoking the harness',
+  async function () {
+    expect(this.response.status).toBe(200);
+    expect(await this.response.json()).toEqual({ text: 'Editable editable draft' });
+    expect(this.speech.correctTranscript).not.toHaveBeenCalled();
+  },
+);
 
 Then<SpeechWorld>('the original transcript remains editable', async function () {
   expect(this.speech.provider).toHaveBeenCalledTimes(1);

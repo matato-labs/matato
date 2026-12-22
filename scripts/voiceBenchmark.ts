@@ -27,6 +27,7 @@ async function gateway(key: string, origin: string, cleanup: AsyncDisposableStac
   const speech = createSpeechService({
     fetchSecret: () => key,
     provider: openaiSpeech,
+    rewriteEnabled: process.env.MATATO_DICTATION_REWRITE === '1',
     correctTranscript: (text, signal) => correctTranscript(text, signal, 'pi'),
   });
   cleanup.defer(() => server.close());
