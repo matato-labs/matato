@@ -15,7 +15,7 @@ export async function callLocal(
   const result = await tool.execute(args, {
     agentId: 42,
     signal,
-    paths: { memory: root, workspace: root },
+    paths: { data: root, memory: root, workspace: root },
     requestId: 'local',
     redact: (text) => text,
     request: () => assert.fail('Local tools must not dispatch API requests'),

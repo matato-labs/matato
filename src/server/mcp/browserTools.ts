@@ -21,7 +21,7 @@ export const browserTools: Array<McpTool> = [];
 
 function register(action: string, label: string, description: string, parameters: TObject) {
   const name = `browser_${action}`;
-  browserTools.push({
+  const tool: McpTool = {
     name,
     label,
     description: `${description} Use the session browser. Never retry uncertain actions.`,
@@ -37,7 +37,9 @@ function register(action: string, label: string, description: string, parameters
       }
       return message('Browser unavailable. Delivery may be uncertain; no retry was made.', true);
     },
-  });
+  };
+  browserTools.push(tool);
+  return tool;
 }
 
 const object = (fields: Parameters<typeof Type.Object>[0]) =>
@@ -56,7 +58,7 @@ register(
   'Read the current accessibility snapshot before acting.',
   object({}),
 );
-register(
+export const screenshotTool = register(
   'take_screenshot',
   'Capture browser',
   'Capture the current viewport. No file is saved.',
