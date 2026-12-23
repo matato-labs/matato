@@ -1,14 +1,21 @@
+import { createPortal } from 'react-dom';
 import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
 
 import Markdown, { type ExtraProps } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Download, Eye, EyeOff, Maximize2, X } from 'lucide-react';
 
+import {
+  presentationId,
+  presentationName,
+  presentationPrefix,
+  presentationType,
+} from '../../shared/presentations.ts';
 import { useChatError } from './chatError.tsx';
 import { copyText } from './common.tsx';
-import { Action } from './actions.tsx';
+import { Action, ActionLink } from './actions.tsx';
 import { MermaidDiagram } from './mermaidDiagram.tsx';
 
 function MarkdownPre({ node, children, ...props }: ComponentPropsWithoutRef<'pre'> & ExtraProps) {
@@ -64,7 +71,119 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   );
 }
 
+function presentedName(href: string) {
+  if (!href.startsWith(presentationPrefix)) return;
+  const [id, encoded, extra] = href.slice(presentationPrefix.length).split('/');
+  if (!presentationId.test(id) || !encoded || extra !== undefined) return;
+
+  try {
+    const name = decodeURIComponent(encoded);
+    if (presentationName.test(name)) return name;
+  } catch {
+    return;
+  }
+}
+
+function Picture({ href, name }: { href: string; name: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <span className="relative block">
+      <img
+        src={href}
+        loading="lazy"
+        alt={name}
+        className="max-h-96 w-full rounded-md object-contain"
+      />
+      <Action
+        icon={Maximize2}
+        iconOnly
+        label={`Enlarge ${name}`}
+        className="absolute right-1 top-1 bg-base-100"
+        onClick={() => dialog.current?.showModal()}
+      />
+      {createPortal(
+        <dialog
+          ref={dialog}
+          aria-label={name}
+          className="m-auto rounded-lg bg-base-100 p-2 backdrop:bg-black/60"
+        >
+          <Action
+            icon={X}
+            iconOnly
+            label="Close preview"
+            className="ml-auto flex!"
+            onClick={() => dialog.current?.close()}
+          />
+          <img
+            src={href}
+            alt={name}
+            loading="lazy"
+            className="max-h-[80dvh] max-w-[90vw] object-contain"
+          />
+        </dialog>,
+        document.body,
+      )}
+    </span>
+  );
+}
+
+function MediaPreview({ href, name, type }: { href: string; name: string; type: string }) {
+  if (type.startsWith('image/')) return <Picture href={href} name={name} />;
+
+  if (type.startsWith('audio/'))
+    return <audio controls preload="none" aria-label={name} src={href} className="w-full" />;
+
+  if (type.startsWith('video/'))
+    return (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        aria-label={name}
+        src={href}
+        className="max-h-96 w-full"
+      />
+    );
+
+  return null;
+}
+
+function Presentation({ href, name }: { href: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const type = presentationType(name);
+  return (
+    <span className="my-2 block w-[min(30rem,65vw)] max-w-full rounded-lg bg-base-100 p-2">
+      <MediaPreview href={href} name={name} type={type} />
+      {type === 'text/html' && open && (
+        <iframe title={name} sandbox="allow-scripts" src={href} className="h-96 w-full bg-white" />
+      )}
+      <span className="flex items-center gap-1">
+        <span className="min-w-0 flex-1 pl-2 font-medium">{name}</span>
+        {type === 'text/html' && (
+          <Action
+            label={open ? 'Hide preview' : 'Preview'}
+            icon={open ? EyeOff : Eye}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          />
+        )}
+        <ActionLink
+          label="Download"
+          aria-label={`Download ${name}`}
+          icon={Download}
+          download={name}
+          reloadDocument
+          to={`${href}?download=1`}
+        />
+      </span>
+    </span>
+  );
+}
+
 function MarkdownLink({ href, children }: ComponentPropsWithoutRef<'a'>) {
+  const name = href && presentedName(href);
+  if (name && href) return <Presentation href={href} name={name} />;
+
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}

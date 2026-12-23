@@ -5,6 +5,13 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 
+import {
+  presentationId,
+  presentationName,
+  presentationPrefix,
+  presentationType,
+} from '../shared/presentations.ts';
+
 import { BodyError, readBody } from './requestBody.ts';
 import { decodeRequestPath } from './requestTarget.ts';
 import { httpOnly } from './webSocketTransport.ts';
@@ -37,6 +44,32 @@ async function file(c: HttpContext, root: string, path: string, pageStatus?: num
       headers: result.headers,
     },
   );
+}
+
+export function registerPresentations(app: HttpApp, data: string) {
+  app.get(`${presentationPrefix}:id/:name`, httpOnly, async (c) => {
+    const { id, name } = c.req.param();
+    if (!presentationId.test(id) || !presentationName.test(name)) return c.notFound();
+
+    const response = await file(c, join(data, 'presentations', id), '/' + encodeURIComponent(name));
+    if (!response.ok) return response;
+
+    const type = presentationType(name);
+    const download = !type || c.req.query('download') !== undefined;
+    response.headers.set('Cache-Control', 'private, no-store');
+    response.headers.set(
+      'Content-Disposition',
+      `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+    );
+    response.headers.set('Content-Type', download ? 'application/octet-stream' : type);
+    if (type === 'text/html') {
+      response.headers.set(
+        'Content-Security-Policy',
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      );
+    }
+    return response;
+  });
 }
 
 export function registerPages(app: HttpApp, directory: string) {

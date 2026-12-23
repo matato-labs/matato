@@ -34,6 +34,7 @@ Feature: Native MCP tools for a Pi session
      | memory_mutate            | path oldText newText         |                                                                                     |
      | get_secret               | key                          |                                                                                     |
       | decide                  | question options             |                                                                                     |
+      | present                 | path                         |                                                                                     |
       | pdf_text                | input                        | pages                                                                               |
       | pdf_merge               | inputs output                |                                                                                     |
       | pdf_split               | input output pages           |                                                                                     |

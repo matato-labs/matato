@@ -7,7 +7,7 @@ export type ActionMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 export type McpContext = {
   redact(text: string): string;
-  paths: Pick<ReturnType<typeof applicationPaths>, 'memory' | 'workspace'>;
+  paths: Pick<ReturnType<typeof applicationPaths>, 'memory' | 'workspace' | 'data'>;
   agentId: number;
   signal: AbortSignal;
   requestId: string;

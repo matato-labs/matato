@@ -5,6 +5,7 @@ import { botTools } from './botTools.ts';
 import { browserTools } from './browserTools.ts';
 import { channelTools } from './channelTools.ts';
 import { localTools } from './local.ts';
+import { present } from './present.ts';
 import { apiResult } from './result.ts';
 import { message, type McpTool } from './types.ts';
 import { webhookTools } from './webhookTools.ts';
@@ -51,6 +52,7 @@ export const tools = [
   ...browserTools,
   ...channelTools,
   ...localTools,
+  present,
   secret,
   ...webhookTools,
   decision,

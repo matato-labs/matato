@@ -3,7 +3,7 @@ import packageInfo from '../../package.json' with { type: 'json' };
 import { statSync } from 'node:fs';
 import { matchedRoutes } from 'hono/route';
 
-import { registerPages } from './pages.ts';
+import { registerPages, registerPresentations } from './pages.ts';
 
 import lockfile from 'proper-lockfile';
 
@@ -183,6 +183,7 @@ async function bootApplication(
       },
     });
     cancellation.signal.throwIfAborted();
+    registerPresentations(app, paths.data);
     registerPages(app, paths.ui);
     cancellation.signal.throwIfAborted();
     url = await http.listen(options.port ?? 4000);

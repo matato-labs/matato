@@ -32,9 +32,9 @@ export function voiceSockets() {
   );
 }
 
-export function openConversation() {
+export function openConversation(initial = view()) {
   const sockets = voiceSockets();
   render(<Conversation id="trip" onMetadata={() => {}} />, { wrapper: MemoryRouter });
-  act(() => sockets[0].emit({ type: 'snapshot', ...snapshot({ view: view() }) }));
+  act(() => sockets[0].emit({ type: 'snapshot', ...snapshot({ view: initial }) }));
   return sockets;
 }
