@@ -46,6 +46,12 @@ async function file(c: HttpContext, root: string, path: string, pageStatus?: num
   );
 }
 
+function presentationContentType(type: string, download: boolean) {
+  if (download) return 'application/octet-stream';
+
+  return type === 'text/html' ? 'text/html; charset=utf-8' : type;
+}
+
 export function registerPresentations(app: HttpApp, data: string) {
   app.get(`${presentationPrefix}:id/:name`, httpOnly, async (c) => {
     const { id, name } = c.req.param();
@@ -61,7 +67,7 @@ export function registerPresentations(app: HttpApp, data: string) {
       'Content-Disposition',
       `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`,
     );
-    response.headers.set('Content-Type', download ? 'application/octet-stream' : type);
+    response.headers.set('Content-Type', presentationContentType(type, download));
     if (type === 'text/html') {
       response.headers.set(
         'Content-Security-Policy',

@@ -3,11 +3,10 @@ import { link, mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
+import { descriptorPath, openInput, openParent } from '../../workspaceInput.ts';
 import { LocalToolError } from '../localToolError.ts';
 import type { PdfOptions, PdfRequest } from './worker.ts';
 
-const dirFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
-const readFlags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
 const maxInputBytes = 64 * 1024 * 1024;
 let running = false;
 
@@ -35,37 +34,6 @@ function workspaceParts(cwd: string, path: string) {
     throw new LocalToolError('PDF path must be inside the bot workspace without traversal.');
 
   return local.split('/');
-}
-
-function descriptorPath(file: FileHandle) {
-  return `/proc/self/fd/${file.fd}`;
-}
-
-async function openParent(root: FileHandle, parts: Array<string>) {
-  let parent = root;
-
-  try {
-    for (const part of parts.slice(0, -1)) {
-      const next = await open(join(descriptorPath(parent), part), dirFlags);
-      if (parent !== root) await parent.close();
-      parent = next;
-    }
-
-    return parent;
-  } catch (error) {
-    if (parent !== root) await parent.close();
-    throw error;
-  }
-}
-
-async function openInput(root: FileHandle, parts: Array<string>) {
-  const parent = await openParent(root, parts);
-
-  try {
-    return await open(join(descriptorPath(parent), parts.at(-1)!), readFlags);
-  } finally {
-    if (parent !== root) await parent.close();
-  }
 }
 
 async function runWorker(

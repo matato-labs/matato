@@ -1,7 +1,7 @@
 import { When, Then } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
-import { writeFile, symlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, writeFile, symlink } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 
 import type { BackendWorld } from './backend.steps.ts';
 import type { connectMcp, ToolResult } from '../../support/pi/mcp.ts';
@@ -16,16 +16,21 @@ function workspace(world: BackendWorld) {
   return join(world.bed.environment.HOME!, '.config', 'matato-dev', 'workspace');
 }
 
+async function presentFile(world: PresentationWorld, path: string) {
+  const link = await world.mcp.call('present', { path });
+  const match = /^\[([^\]]+)\]\((\/api\/ui\/presentations\/[a-f0-9-]+\/([^)]+))\)$/.exec(link);
+  assert.ok(match, link);
+  assert.equal(match[1], basename(path));
+  assert.equal(match[3], encodeURIComponent(basename(path)));
+  return match[2];
+}
+
 When<PresentationWorld>(
   'the agent presents an HTML file and then changes the original',
   async function () {
     const path = join(workspace(this), 'my demo.html');
-    await writeFile(path, '<p>First</p>');
-    const link = await this.mcp.call('present', { path });
-    const match =
-      /^\[my demo.html\]\((\/api\/ui\/presentations\/[a-f0-9-]+\/my%20demo.html)\)$/.exec(link);
-    assert.ok(match, link);
-    this.href = match[1];
+    await writeFile(path, '<p>Café</p>');
+    this.href = await presentFile(this, path);
     await writeFile(path, '<p>Second</p>');
   },
 );
@@ -35,8 +40,8 @@ Then<PresentationWorld>(
   async function () {
     const response = await this.bed.request(this.href);
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), '<p>First</p>');
-    assert.match(response.headers.get('content-type')!, /^text\/html/);
+    assert.equal(await response.text(), '<p>Café</p>');
+    assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
     assert.match(
       response.headers.get('content-security-policy')!,
       /^sandbox allow-scripts; default-src 'none'/,
@@ -50,7 +55,7 @@ Then<PresentationWorld>('the HTML download is an attachment', async function () 
     response.headers.get('content-disposition')!,
     /^attachment; filename\*=UTF-8''my%20demo.html$/,
   );
-  assert.equal(await response.text(), '<p>First</p>');
+  assert.equal(await response.text(), '<p>Café</p>');
 });
 
 When<PresentationWorld>(
@@ -71,10 +76,28 @@ Then<PresentationWorld>('the presentation fails without returning a link', funct
   assert.doesNotMatch(this.result.content[0].text, /presentations|private/);
 });
 
+When<PresentationWorld>(
+  'the agent presents a nested file named {string}',
+  async function (name: string) {
+    const directory = join('reports', 'drafts');
+    await mkdir(join(workspace(this), directory), { recursive: true });
+    const path = join(directory, name);
+    await writeFile(join(workspace(this), path), 'draft');
+    this.href = await presentFile(this, path);
+  },
+);
+
+Then<PresentationWorld>('the presentation is served as a binary attachment', async function () {
+  const response = await this.bed.request(this.href);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+  assert.match(response.headers.get('content-disposition')!, /^attachment;/);
+  assert.equal(await response.text(), 'draft');
+});
+
 When<PresentationWorld>('the agent presents a video file', async function () {
   await writeFile(join(workspace(this), 'clip.mp4'), '0123456789');
-  const link = await this.mcp.call('present', { path: 'clip.mp4' });
-  this.href = link.slice(link.indexOf('(') + 1, -1);
+  this.href = await presentFile(this, 'clip.mp4');
 });
 
 Then<PresentationWorld>(

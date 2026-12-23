@@ -22,5 +22,8 @@ const formats = new Map([
 ]);
 
 export function presentationType(name: string) {
-  return formats.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? '';
+  const dot = name.lastIndexOf('.');
+  if (dot < 1) return '';
+
+  return formats.get(name.slice(dot + 1).toLowerCase()) ?? '';
 }

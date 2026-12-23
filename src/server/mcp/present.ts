@@ -6,6 +6,38 @@ import { presentationLimit, workspaceFile, savePresentation } from '../presentat
 import { screenshotTool } from './browserTools.ts';
 import { message, type McpTool } from './types.ts';
 
+const inputErrors = new Set([
+  'ENOENT',
+  'ENOTDIR',
+  'ELOOP',
+  'EACCES',
+  'EPERM',
+  'ENAMETOOLONG',
+  'ENXIO',
+  'ERR_INVALID_ARG_VALUE',
+]);
+
+async function readWorkspaceFile(workspace: string, path: string) {
+  try {
+    return await workspaceFile(workspace, path);
+  } catch (error) {
+    // Let MCP report unexpected storage failures without logging the path.
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      typeof error.code === 'string' &&
+      inputErrors.has(error.code)
+    )
+      return;
+    throw error;
+  }
+}
+
+async function share(data: string, name: string, bytes: Buffer) {
+  const id = await savePresentation(data, name, bytes);
+  return message(`[${name}](${presentationPrefix}${id}/${encodeURIComponent(name)})`);
+}
+
 export const present: McpTool = {
   name: 'present',
   label: 'Present file',
@@ -14,25 +46,25 @@ export const present: McpTool = {
   parameters: Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
   async execute(args, ctx) {
     const path = String(args.path);
-    let bytes: Buffer | undefined;
-    let name: string;
+
     if (path === 'browser:viewport') {
       const result = await screenshotTool.execute({}, ctx);
       const image = result.content.find((block) => block.type === 'image');
-      if (!image) return message('Browser screenshot unavailable.', true);
-      bytes = Buffer.from(image.data, 'base64');
-      name = 'screenshot.jpg';
-    } else {
-      bytes = await workspaceFile(ctx.paths.workspace, path).catch(() => undefined);
-      name = basename(path)
-        .replace(/[^\p{L}\p{N}_. -]/gu, '_')
-        .slice(-180)
-        .replace(/^\./, '_');
+      if (!image?.data) return message('Browser screenshot unavailable.', true);
+
+      const bytes = Buffer.from(image.data, 'base64');
+      if (bytes.length > presentationLimit) return message('Screenshot exceeds 32 MiB.', true);
+      return share(ctx.paths.data, 'screenshot.jpg', bytes);
     }
+
+    const name = Array.from(basename(path).replace(/[^\p{L}\p{N}_. -]/gu, '_'))
+      .slice(-180)
+      .join('')
+      .replace(/^\./, '_');
+    const bytes = await readWorkspaceFile(ctx.paths.workspace, path);
     if (!bytes || bytes.length > presentationLimit || !presentationName.test(name))
       return message('Choose a regular file inside the workspace up to 32 MiB.', true);
 
-    const id = await savePresentation(ctx.paths.data, name, bytes);
-    return message(`[${name}](${presentationPrefix}${id}/${encodeURIComponent(name)})`);
+    return share(ctx.paths.data, name, bytes);
   },
 };

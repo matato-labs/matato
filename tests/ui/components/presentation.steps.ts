@@ -30,3 +30,20 @@ Then<DomWorld>('the prototype only runs after I open its sandboxed preview', asy
   await this.ui.click('Hide preview');
   assert.equal(document.querySelector('iframe'), null);
 });
+
+When<DomWorld>('the agent replies with an audio track and a video', function () {
+  const content = `[audio](${base}My%20song.MP3)\n\n[video](${base}clip.mp4)`;
+  this.ui.openConversation({ status: 'settled', messages: [{ role: 'assistant', content }] });
+});
+
+Then<DomWorld>('both media players have playback controls', function () {
+  const audio = this.ui.screen.getByLabelText('My song.MP3');
+  assert.equal(audio.localName, 'audio');
+  assert.equal(audio.getAttribute('src'), base + 'My%20song.MP3');
+  assert.ok(audio.hasAttribute('controls'));
+
+  const video = this.ui.screen.getByLabelText('clip.mp4');
+  assert.equal(video.localName, 'video');
+  assert.equal(video.getAttribute('src'), base + 'clip.mp4');
+  assert.ok(video.hasAttribute('controls'));
+});
