@@ -1,9 +1,10 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 
-import { Paperclip, X } from 'lucide-react';
+import { FileImage, FileSpreadsheet, FileText, Paperclip, X } from 'lucide-react';
 
 import {
   attachmentError,
+  attachmentImageType,
   attachmentTotalError,
   attachmentExtensions,
   maxAttachments,
@@ -106,29 +107,91 @@ export function AttachmentPicker({
   );
 }
 
+function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+
+  const megabytes = bytes >= 1024 * 1024;
+  const size = bytes / (megabytes ? 1024 * 1024 : 1024);
+
+  return `${Number(size.toFixed(1))} ${megabytes ? 'MiB' : 'KiB'}`;
+}
+
+function ImagePreview({ file }: { file: File }) {
+  const [preview, setPreview] = useState<{ file: File; url: string }>();
+
+  useEffect(() => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setPreview({ file, url: reader.result });
+    };
+    reader.readAsDataURL(file);
+
+    return () => reader.abort();
+  }, [file]);
+
+  if (preview?.file !== file) return <FileImage size={20} />;
+
+  return (
+    <img
+      alt=""
+      src={preview.url}
+      onError={() => setPreview(undefined)}
+      className="size-full rounded-[inherit] object-cover"
+    />
+  );
+}
+
+function AttachmentIcon({ file, type }: { file: File; type: string }) {
+  if (attachmentImageType(file.name)) return <ImagePreview file={file} />;
+  if (type === 'CSV') return <FileSpreadsheet size={20} className="text-success" />;
+
+  return <FileText size={20} className={type === 'PDF' ? 'text-error' : 'text-primary'} />;
+}
+
 export function AttachmentList({ draft, pending }: { draft: AttachmentDraft; pending: boolean }) {
   if (!draft.files.length) return null;
 
   return (
-    <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">
-      {draft.files.map((file, index) => (
-        <li
-          key={index}
-          className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-base-200 pl-3 text-sm"
-        >
-          <span className="truncate" title={file.name}>
-            {file.name}
-          </span>
-          <Action
-            label={`Remove ${file.name}`}
-            icon={X}
-            iconOnly
-            className="shrink-0 [&>span]:hidden"
-            disabled={pending}
-            onClick={() => draft.setFiles(draft.files.filter((_, position) => position !== index))}
-          />
-        </li>
-      ))}
+    <ul
+      aria-label="Attached files"
+      className="@container mb-2 flex max-h-[35dvh] flex-wrap gap-2 overflow-y-auto"
+    >
+      {draft.files.map((file, index) => {
+        const type = file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase();
+
+        return (
+          <li
+            key={index}
+            className="flex w-full min-w-0 items-center rounded-[1rem] border border-base-content/10 bg-base-100 py-1.5 pr-1 pl-2 @min-[40rem]:max-w-64 @min-[40rem]:flex-1"
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-10 shrink-0 place-items-center rounded-[0.65rem] bg-base-300 text-muted"
+            >
+              <AttachmentIcon file={file} type={type} />
+            </span>
+            <div className="ml-2.5 min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold leading-5" title={file.name}>
+                {file.name}
+              </p>
+              <p className="text-xs text-muted">
+                {type} · {fileSize(file.size)}
+              </p>
+            </div>
+            <Action
+              label={`Remove ${file.name}`}
+              icon={X}
+              iconOnly
+              className="shrink-0 rounded-full! focus-visible:-outline-offset-2 [&>span]:hidden [&>svg]:size-4"
+              disabled={pending}
+              onClick={() =>
+                draft.setFiles(draft.files.filter((_, position) => position !== index))
+              }
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }

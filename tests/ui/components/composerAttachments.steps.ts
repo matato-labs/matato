@@ -32,3 +32,32 @@ Then<DomWorld>('the composer reports the 32 MiB combined limit for the note', fu
     'note.txt: Attachments exceed 32 MiB together.',
   );
 });
+
+When<DomWorld>('I attach a PDF and a spreadsheet in the composer', async function () {
+  this.ui.openConversation();
+
+  await this.ui.user.upload(attachmentPicker(), [
+    new File([new Uint8Array(1536)], 'Report.pdf'),
+    new File(['a,b'], 'Costs.csv'),
+  ]);
+});
+
+Then<DomWorld>('each attachment shows its type and size', function () {
+  const items = this.ui.screen.getByRole('list', { name: 'Attached files' }).children;
+
+  expect(items[0]?.textContent).toContain('Report.pdf');
+  expect(items[0]?.textContent).toContain('PDF · 1.5 KiB');
+  expect(items[1]?.textContent).toContain('Costs.csv');
+  expect(items[1]?.textContent).toContain('CSV · 3 B');
+});
+
+When<DomWorld>('I remove the PDF from the composer', async function () {
+  await this.ui.user.click(this.ui.screen.getByRole('button', { name: 'Remove Report.pdf' }));
+});
+
+Then<DomWorld>('only the spreadsheet remains in the attachment list', function () {
+  const list = this.ui.screen.getByRole('list', { name: 'Attached files' });
+
+  expect(list.children).toHaveLength(1);
+  expect(list.textContent).toContain('Costs.csv');
+});
