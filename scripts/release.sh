@@ -18,7 +18,7 @@ Optional debugging commands:
        bash scripts/release.sh build <version>
        bash scripts/release.sh publish <version>
 
-Native Linux x86_64/aarch64 builds only. Requires Node 24+, npm, Git,
+Native Linux x86_64/aarch64 builds only. Requires Node 26.13+, npm, Git,
 authenticated gh, jq, appimagetool on PATH and native Electron build tools.
 version uses Conventional Commits and stable tags on main. It fails when no
 release is needed. CI mode adds a patch for otherwise untagged changed HEAD.
@@ -132,7 +132,7 @@ publish() {
 }
 
 version() {
-  if [[ ! -d node_modules/semantic-release ]]; then
+  if [[ ! -d node_modules/@semantic-release/core ]]; then
     if [[ ${GITHUB_ACTIONS:-} == true ]]; then npm ci --ignore-scripts >&2 || return $?;
     else npm ci >&2 || return $?; fi
   fi
