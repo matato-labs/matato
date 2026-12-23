@@ -42,7 +42,8 @@ Run as Matato's OS user, then restart the bot sessions. For development, use `~/
 See the [desktop runbook](docs/desktopRunbook.md) for private backend setup and recovery.
 
 Use Node.js 24 or newer, npm and an installed, configured Pi CLI. [CI](.github/workflows/ci.yml)
-uses Node.js 24. [mise.toml](mise.toml) pins the local version. Install Matis for the
+uses Node.js 24. Release tooling requires Node.js 26.13 or newer.
+[mise.toml](mise.toml) pins the local version. Install Matis for the
 repository analysis check. Start at the repository root.
 
 ### Run with development data

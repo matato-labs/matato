@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
-import semanticRelease from 'semantic-release';
+import semanticRelease, { getLogger, resolveConfig, resolveEnvCi } from '@semantic-release/core';
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -43,7 +43,17 @@ async function ciVersion() {
 if (process.argv[2] === '--ci') {
   console.log(await ciVersion());
 } else {
-  const result = await semanticRelease(
+  const streams = { stdout: process.stderr, stderr: process.stderr };
+  const runtime = { cwd: process.cwd(), env: { ...process.env } };
+  const context = {
+    ...runtime,
+    ...streams,
+    envCi: resolveEnvCi(runtime),
+    logger: getLogger(streams),
+  };
+
+  const { options, plugins } = await resolveConfig(
+    context,
     {
       dryRun: true,
       ci: false,
@@ -52,8 +62,10 @@ if (process.argv[2] === '--ci') {
         ['@semantic-release/release-notes-generator', { preset: 'conventionalcommits' }],
       ],
     },
-    { stdout: process.stderr, stderr: process.stderr },
+    { buildPlugins: true },
   );
+
+  const result = await semanticRelease({ context: { ...context, options }, plugins });
 
   if (!result) {
     console.error('No release needed. Run version on main with fetched tags.');
