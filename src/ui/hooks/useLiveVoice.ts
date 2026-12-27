@@ -8,6 +8,7 @@ import type { SessionView } from '../apiTypes.ts';
 import { maxTurnPause, VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { useSession } from './useSession.ts';
+import { NativeCall, nativeEnabled } from './nativeVoice.ts';
 import { RealtimeVoice } from './realtimeVoice.ts';
 import { capture } from './voiceMicrophone.ts';
 import { metric, VoiceReply } from './voicePlayback.ts';
@@ -76,6 +77,7 @@ class Voice {
   private active?: AbortController;
   private reply?: VoiceReply;
   private draft?: VoiceDraft;
+  private native?: NativeCall;
   private realtime?: RealtimeVoice;
   private firstSpeech?: number;
   private pending?: { id: string; key: string };
@@ -103,6 +105,9 @@ class Voice {
     this.reply = undefined;
     this.discardDraft();
     this.active?.abort();
+    if (this.native && this.callId) this.hangUp(this.callId);
+    if (this.native) this.callId = undefined;
+    this.native = undefined;
     this.active = undefined;
     this.realtime = undefined;
     this.set(phase);
@@ -122,9 +127,13 @@ class Voice {
     this.callId = undefined;
     this.suspend('off');
   };
-  mute = () => this.suspend('muted');
+  mute = () => {
+    if (this.native && this.state.phase !== 'starting') return this.native.mute(true);
+    this.suspend('muted');
+  };
 
   stopReply = (at = performance.now()) => {
+    if (this.native) return this.native.stopReply();
     if (!this.reply) return;
     this.reply.stop(at);
     this.reply = undefined;
@@ -145,8 +154,12 @@ class Voice {
     if (this.active) this.suspend('disconnected', 'Call disconnected. Resume voice to reconnect.');
   }
 
+  private interruptedCall(view?: SessionView) {
+    return view?.status === 'interrupted' || (this.native && view?.status === 'failed');
+  }
+
   private observe(view?: SessionView) {
-    if (view?.status === 'interrupted') return this.suspend('error', interrupted);
+    if (this.interruptedCall(view)) return this.suspend('error', interrupted);
     this.realtime?.listen(this.canListen());
     if (this.draft && pause(view, this.state.turnId)) {
       this.discardDraft();
@@ -193,6 +206,7 @@ class Voice {
   };
 
   resume = () => {
+    if (this.native) return this.native.mute(false);
     if (this.active) return;
     const issue = checkMicrophone(this.view);
     if (issue) return this.suspend('error', issue);
@@ -203,6 +217,21 @@ class Voice {
   };
 
   private async start(signal: AbortSignal) {
+    if (!this.callId && nativeEnabled()) {
+      const native = new NativeCall(
+        signal,
+        (phase) => {
+          if (!signal.aborted && phase !== this.state.phase) this.set(phase);
+        },
+        () => this.suspend('disconnected', 'Native call disconnected. Resume to start a new call.'),
+      );
+      this.native = native;
+      const { id } = await api.startCall(this.id);
+      if (signal.aborted) return this.hangUp(id);
+      this.callId = id;
+      this.set('starting');
+      return native.connect(id);
+    }
     const context = new AudioContext({ sampleRate: 48_000 });
     signal.onabort = () => void context.close().catch(() => {});
     const checkAudio = () => {

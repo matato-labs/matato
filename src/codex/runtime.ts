@@ -13,6 +13,7 @@ import type { HarnessOptions } from '../harness/options.ts';
 import { hostContextPrompt } from '../prompt.ts';
 import type { transcriptWriter } from '../storage/transcriptWriter.ts';
 import { CodexRejection, type CodexClient, type JsonObject } from './client.ts';
+import { NativeVoice } from './nativeVoice.ts';
 import { CodexEvents } from './events.ts';
 import { identifier, openThread } from './thread.ts';
 
@@ -41,6 +42,7 @@ function notificationTurn(method: string, params: JsonObject) {
 
 /** Adapt the session command protocol to one Codex app-server thread. */
 export class CodexRuntime {
+  readonly nativeVoice: NativeVoice;
   private threadId = '';
   private turn?: Turn;
   private model!: Model;
@@ -52,12 +54,35 @@ export class CodexRuntime {
     private readonly start: RuntimeStart,
     private readonly transcript: ReturnType<typeof transcriptWriter>,
   ) {
+    this.nativeVoice = new NativeVoice(client, () => this.threadId);
     this.level = start.thinkingLevel;
   }
 
+  private transcriptEvent(method: string, params: JsonObject) {
+    const { role, text } = params;
+    if (
+      method === 'thread/realtime/transcript/done' &&
+      (role === 'user' || role === 'assistant') &&
+      typeof text === 'string' &&
+      text.trim()
+    ) {
+      this.emit({
+        type: 'message_end',
+        message: { role, content: [{ type: 'text', text: text.trim() }], timestamp: Date.now() },
+      });
+    }
+  }
+
   notify(method: string, params: JsonObject) {
+    if (params.threadId !== this.threadId) return;
+    if (this.nativeVoice.active && method.startsWith('thread/realtime/')) {
+      this.nativeVoice.notify(method, params);
+      this.transcriptEvent(method, params);
+      return;
+    }
+    this.adoptDelegation(method, params);
     const turn = this.turn;
-    if (!turn || params.threadId !== this.threadId) return;
+    if (!turn) return;
 
     // Notifications can share a read with the response or trail a previous turn.
     if (!turn.id) {
@@ -67,6 +92,20 @@ export class CodexRuntime {
 
     const id = notificationTurn(method, params);
     if (!id || id === turn.id) turn.events.notify(method, params);
+  }
+
+  private adoptDelegation(method: string, params: JsonObject) {
+    // A native delegation starts inside Codex, without a Matato prompt.
+    if (this.nativeVoice.active && method === 'turn/started' && !this.turn) {
+      this.turn = {
+        id: identifier(params.turn),
+        model: this.model.id,
+        events: new CodexEvents(this.emit, this.client.redact),
+        pending: [],
+        response: Promise.resolve({}),
+      };
+      this.emit({ type: 'agent_start' });
+    }
   }
 
   private emit = (event: PiEvent) => {

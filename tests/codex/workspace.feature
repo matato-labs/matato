@@ -31,3 +31,10 @@ Feature: Workspace harness routing
     And I reopen a transcript with long messages and a discarded reply
     Then Codex receives only the complete text from the active branch
     And the reopened session still caps the displayed messages
+
+  Scenario: Native voice keeps spoken turns on the call thread
+    Given a workspace with Pi and Codex workers
+    When I start a conversation with the Codex workspace default
+    And I connect a native voice call through Codex
+    Then the call contains both spoken messages without a second prompt
+    And that call refuses a second connection and API voice prompts

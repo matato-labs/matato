@@ -54,6 +54,7 @@ export function withBrowserRuntime(
       throw error;
     }
     return {
+      nativeVoice: runtime.nativeVoice,
       request: (command) => runtime.request(command),
       respond: (response) => runtime.respond(response),
       setGeneration: (next) => {

@@ -19,6 +19,7 @@ type Workspace = {
   root: string;
   app: Awaited<ReturnType<typeof startApplication>>;
   id: string;
+  call: string;
 };
 
 const worker = `
@@ -39,6 +40,22 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   if (type === 'get_commands' || type === 'get_available_thinking_levels' || type === 'get_messages')
     return send({type:'response',id,command:type,success:true,data:{}});
   if (method === 'initialize') reply({});
+  if (method === 'thread/start' && params.model === 'gpt-6.2-sol') reply({thread:{id:threadId},model:'test'});
+  if (method === 'account/read') reply({account:{type:'chatgpt'}});
+  if (method === 'thread/realtime/start') {
+    require('node:assert/strict').deepEqual(params.transport,{type:'webrtc',sdp:'offer'});
+    if (params.threadId !== threadId || params.version !== 'v3' || params.outputModality !== 'audio') process.exit(1);
+    reply({});
+    const method='thread/realtime/transcript/done';
+    send({method,params:{threadId:'unrelated',role:'assistant',text:'Wrong thread'}});
+    send({method,params:{threadId,role:'user',text:'  Seven plus five?'}});
+    send({method,params:{threadId,role:'assistant',text:' Twelve.'}});
+    send({method:'thread/realtime/sdp',params:{threadId,sdp:'answer'}});
+  }
+  if (method === 'thread/realtime/stop') {
+    reply({});
+    send({method:'thread/realtime/closed',params:{threadId}});
+  }
   if (method === 'thread/start' && params.model === 'test' && params.ephemeral) reply({thread:{id:threadId},model:'test'});
   if (method === 'model/list') reply({data:[
     {model:'native',isDefault:true},
@@ -227,4 +244,34 @@ Then<Workspace>('the reopened session still caps the displayed messages', functi
   const { messages } = this.app.services.sessions.snapshot(this.id).view;
   assert.deepEqual(messages[0].content, [{ type: 'text', text: promptText.slice(0, 24_000) }]);
   assert.equal(messages.at(-1)?.content, replyText.slice(0, 24_000));
+});
+
+When<Workspace>('I connect a native voice call through Codex', async function () {
+  const { sessions } = this.app.services;
+  this.call = sessions.startCall(this.id);
+  assert.equal(await sessions.nativeVoice(this.call, 'offer'), 'answer');
+});
+
+Then<Workspace>('the call contains both spoken messages without a second prompt', function () {
+  const { sessions } = this.app.services;
+  assert.deepEqual(
+    sessions.snapshot(this.call).view.messages.map(({ role, content }) => ({ role, content })),
+    [
+      { role: 'user', content: [{ type: 'text', text: 'Seven plus five?' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Twelve.' }] },
+    ],
+  );
+  assert.equal(sessions.turns(this.call).length, 0);
+  assert.equal(sessions.snapshot(this.id).view.messages.length, 0);
+});
+
+Then<Workspace>('that call refuses a second connection and API voice prompts', async function () {
+  const { sessions } = this.app.services;
+  await assert.rejects(sessions.nativeVoice(this.call, 'offer'));
+  assert.equal(
+    sessions.submitVoicePrompt(this.call, crypto.randomUUID(), 'Repeated'),
+    'Native voice already connected.',
+  );
+  sessions.endCall(this.call);
+  await assert.rejects(sessions.nativeVoice(this.call, 'offer'));
 });
