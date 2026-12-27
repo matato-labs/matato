@@ -141,14 +141,10 @@ function GeneralSettings() {
     <section id="settings-general">
       <div className="mb-10">
         <h2 className="mb-3 text-xl font-semibold">Appearance — this device</h2>
-        <p className="mb-4 text-sm text-muted">Theme changes save immediately on this device.</p>
         <ThemePicker />
       </div>
       <NotificationSettings />
       <h2 className="mb-3 text-xl font-semibold">Bot defaults — this workspace</h2>
-      <p className="mb-6 text-sm text-muted">
-        All bots use the same harness. Bots can override the model and thinking level.
-      </p>
       <Feedback error={settings.error} />
       {settings.error && <Action label="Retry" icon={RotateCw} onClick={settings.reload} />}
       {settings.value ? (
@@ -191,11 +187,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
           Draft storage is unavailable. Keep this form open until you save.
         </p>
       )}
-      <Field
-        label="Harness"
-        errors={action.fields.harness}
-        hint="Applies when a conversation starts or reopens. Running conversations keep their current harness."
-      >
+      <Field label="Harness" errors={action.fields.harness}>
         <select
           id="configuration-harness"
           aria-label="Harness"
@@ -217,11 +209,7 @@ function DefaultsForm({ initial }: { initial: Configuration }) {
         errors={action.fields.model}
         thinkingErrors={action.fields.thinking_level}
       />
-      <Field
-        label="Timezone"
-        errors={action.fields.timezone}
-        hint="Used to schedule automations. Use an IANA timezone, such as Europe/Berlin, so schedules follow local daylight saving changes."
-      >
+      <Field label="Timezone" errors={action.fields.timezone}>
         <input
           id="configuration-timezone"
           list="timezone-suggestions"
@@ -280,15 +268,7 @@ function DefaultsModel({
 
   return (
     <>
-      <Field
-        label="Model"
-        errors={errors}
-        hint={
-          harness === 'codex'
-            ? 'Run codex login on the workspace host before using Codex.'
-            : undefined
-        }
-      >
+      <Field label="Model" errors={errors}>
         <select
           aria-invalid={!!errors}
           id="configuration-model"
@@ -313,11 +293,7 @@ function DefaultsModel({
           <Action label="Retry" icon={RotateCw} onClick={models.reload} />
         </p>
       )}
-      <Field
-        label="Thinking level"
-        errors={thinkingErrors}
-        hint="Controls reasoning effort on supported models. Higher levels can take longer and use more tokens."
-      >
+      <Field label="Thinking level" errors={thinkingErrors}>
         <select
           aria-invalid={!!thinkingErrors}
           id="configuration-thinking"
@@ -380,13 +356,9 @@ function Secrets() {
       <h2 id="secrets-heading" tabIndex={-1} className="mb-3 text-xl font-semibold">
         Secrets
       </h2>
-      <p className="mb-3 text-sm text-muted">
-        To set up dictation and Listen, open{' '}
-        <Link className="underline" to="/settings/voice">
-          Voice settings
-        </Link>
-        .
-      </p>
+      <Link className="mb-3 block underline" to="/settings/voice">
+        Voice settings
+      </Link>
       <ActionLink to="/settings/channels" label="Channels" icon={PlugZap} />
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && <Action label="Retry" icon={RotateCw} onClick={resource.reload} />}

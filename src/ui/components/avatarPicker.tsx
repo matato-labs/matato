@@ -23,7 +23,6 @@ export function AvatarPicker({
         <BotAvatar agent={{ name, avatar_ref: preview }} className="size-16" />
         <div>
           <h3 className="text-sm font-semibold">Give your bot a look</h3>
-          <p className="mt-1 text-xs text-muted">Choose a character and body color.</p>
         </div>
       </div>
       <fieldset className="min-w-0">

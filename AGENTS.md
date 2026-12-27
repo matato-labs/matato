@@ -58,6 +58,8 @@ For shared Pi tools, run `npm ci --ignore-scripts`, `npm run check`, and `npm te
 
 ## UI
 
+Use concise, self-explanatory field labels. Do not add instructional subtitles or helper text explaining what a field does or what to enter. Keep validation errors, relevant status messages, and warnings about destructive actions.
+
 On mobile (viewport width below 900px), buttons must always show only an icon, including Save, Cancel, and destructive confirmations. Keep an accessible name with `aria-label` and a touch target of at least 44 × 44px. Use the shared `Action` and `ActionLink` components so this rule applies consistently. Desktop buttons may show text labels.
 
 ## Code readability
