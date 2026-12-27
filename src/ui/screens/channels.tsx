@@ -250,14 +250,8 @@ function TokenField({
   setToken: (value: string) => void;
   errors?: Array<string>;
 }) {
-  const help = 'Get your token from @BotFather in Telegram.';
-
   return (
-    <Field
-      label="Bot token"
-      errors={errors}
-      hint={`${help} Saved tokens use the server’s native OS credential service. Unsaved tokens stay only in this form and are not recovered after you leave.`}
-    >
+    <Field label="Bot token" errors={errors}>
       <input
         id="connection-bot-token"
         type="password"
@@ -323,13 +317,7 @@ function AllowListField({
   errors?: Array<string>;
 }) {
   return (
-    <Field
-      label="Allow list"
-      errors={errors}
-      hint={
-        'Only listed senders may use this bot. In Telegram Desktop, open Settings → Advanced → Export Telegram data and choose Machine-readable JSON. Find personal_information.user_id in result.json. Use one numeric user ID per line, not @username or a chat ID.'
-      }
-    >
+    <Field label="Allow list" errors={errors}>
       <textarea
         id="connection-allow-list"
         rows={5}
@@ -360,25 +348,6 @@ function ChannelDraftFeedback({ token, recovered }: { token: string; recovered: 
   );
 }
 
-function TelegramSetup() {
-  return (
-    <section className="mb-6 text-sm" aria-label="Setup steps">
-      <h3 className="mb-2 font-semibold">Before you connect</h3>
-      <ol className="list-decimal space-y-2 pl-5">
-        <li>Create a bot with @BotFather in Telegram and copy its token.</li>
-        <li>Enter the token and your Telegram user ID below, then select Save and connect.</li>
-        <li>
-          Open your bot in Telegram and send the first message. Bots cannot start a private chat
-          with you.
-        </li>
-      </ol>
-      <p className="mt-3 text-muted">
-        Saving creates a workspace bot for this channel, or keeps its existing bot association.
-      </p>
-    </section>
-  );
-}
-
 interface ConnectionFormProps {
   connection?: Connection;
   reload: () => void;
@@ -401,7 +370,6 @@ function ConnectionForm({ connection, reload, secretsConfigured }: ConnectionFor
   return (
     <section aria-labelledby="integration-heading">
       <ConnectionHeading connection={connection} />
-      <TelegramSetup />
       <Feedback error={action.error || connection?.last_error || ''} notice={action.notice} />
       <form
         id="channel-connection-form"

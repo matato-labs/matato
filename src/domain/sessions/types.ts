@@ -1,6 +1,6 @@
 import type { Harness } from '../settings/index.ts';
 
-import type { VoiceCallStore } from './voiceCalls.ts';
+import type { NativeVoicePort, VoiceCallStore } from './voiceCalls.ts';
 
 import type { SessionNotification } from './notificationTypes.ts';
 
@@ -562,6 +562,8 @@ export type RuntimeStart = {
 };
 
 export interface HarnessRuntime {
+  nativeVoice?: NativeVoicePort;
+
   /**
    * Send a command and await its correlated runtime response.
    * @param command - The RPC command to send.

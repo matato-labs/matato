@@ -38,3 +38,13 @@ If no reply arrives, [check the provider and connection](troubleshooting.md).
 Quit the desktop or press Ctrl+C in the backend terminal when finished.
 
 [Documentation](index.md)
+
+## Choose a live voice mode
+
+In **Settings → Voice**, choose how this device handles live calls. OpenAI Realtime API is the default and uses the configured OpenAI API key. Dictation and read-aloud also use that key regardless of the live call setting.
+
+For **Native Voice (experimental)**, select Codex as the workspace harness and sign in with ChatGPT using `codex login` on the host. This mode requires a Codex app-server with realtime v3 WebRTC support and an account with voice access. It was tested with Codex CLI 0.180.0. Matato does not retry failed native calls through the paid API.
+
+Start a call with the usual voice button. Native Voice shares recent written context with OpenAI and can delegate tasks to Codex with the bot’s workspace permissions. Muting disables microphone input while the call stays connected. Stopping reply audio silences the current response locally. End the call to disconnect and request a recap in the written chat.
+
+[ChatGPT voice usage](https://help.openai.com/en/articles/20001274-chatgpt-voice) depends on the host account’s plan. Connected time may use credits. Tasks and recaps can also consume Codex usage.

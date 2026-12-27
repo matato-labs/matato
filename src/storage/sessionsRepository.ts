@@ -397,13 +397,26 @@ function turnMutations(
 function callRecords(db: AppDatabase['db']) {
   const calls = voiceCalls;
   const byId = (id: string) => eq(calls.id, id);
-  const speech = (id: string | typeof calls.id) =>
+  const webSpeech = (id: string | typeof calls.id) =>
     db
       .select({ id: sessionTurns.id })
       .from(sessionTurns)
       .where(and(eq(sessionTurns.session_id, id), eq(sessionTurns.source_kind, 'web')));
 
+  const unfinishedOrSpoken = or(
+    isNull(calls.endedAt),
+    eq(calls.nativeSpeech, true),
+    exists(webSpeech(calls.id)),
+  );
+
   return {
+    markNativeSpeech(id: string) {
+      db.update(calls)
+        .set({ nativeSpeech: true })
+        .where(and(byId(id), eq(calls.nativeSpeech, false)))
+        .run();
+    },
+
     createCall(id: string, parentId: string) {
       db.insert(calls).values({ id, parentId }).run();
     },
@@ -417,7 +430,7 @@ function callRecords(db: AppDatabase['db']) {
         .where(
           and(
             isNull(calls.summary),
-            or(isNull(calls.endedAt), exists(speech(calls.id))),
+            unfinishedOrSpoken,
             inArray(
               calls.id,
               db
@@ -429,15 +442,13 @@ function callRecords(db: AppDatabase['db']) {
         )
         .all(),
 
-    hasSpeech: (id: string) => !!speech(id).get(),
+    hasWebSpeech: (id: string) => !!webSpeech(id).get(),
 
     hasCalls: (parentId: string) =>
       !!db
         .select({ id: calls.id })
         .from(calls)
-        .where(
-          and(eq(calls.parentId, parentId), or(isNull(calls.endedAt), exists(speech(calls.id)))),
-        )
+        .where(and(eq(calls.parentId, parentId), unfinishedOrSpoken))
         .get(),
 
     summaries: (parentId: string) =>

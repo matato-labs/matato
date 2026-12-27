@@ -18,7 +18,7 @@ function startWorker(options: HarnessOptions, start: RuntimeStart) {
   try {
     const token = options.bridge?.issue(sessionId, start.session.agent_id, generation);
     const client = new CodexClient(
-      options,
+      { ...options, voice: start.session.source === 'voice' },
       (method, params) => runtime.notify(method, params),
       (error) => {
         release();
@@ -28,6 +28,7 @@ function startWorker(options: HarnessOptions, start: RuntimeStart) {
     );
     const runtime = new CodexRuntime(client, options, start, transcript);
     return {
+      nativeVoice: runtime.nativeVoice,
       request: runtime.request,
       async respond() {
         throw new Error('Codex does not accept extension dialogs');

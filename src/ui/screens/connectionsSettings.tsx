@@ -77,10 +77,6 @@ function LocalConnections() {
       <h2 id="connections-heading" tabIndex={-1} className="mb-3 text-xl font-semibold">
         Desktop connections
       </h2>
-      <p className="mb-6 text-sm text-muted">
-        Save server addresses here. Saving a connection does not switch machines. Open Conversations
-        and use Switch machine to connect.
-      </p>
       <Feedback error={resource.error || action.error} notice={action.notice} />
       {resource.error && (
         <Action label="Retry connections" icon={RotateCw} onClick={resource.reload} />
@@ -272,10 +268,7 @@ function ConnectionForm({ initial, action, saved, cancel }: ConnectionFormProps)
           onChange={(event) => setValue({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field
-        label="Server URL"
-        hint="The HTTPS address of a running Matato server, not this device. Saving stores the address only."
-      >
+      <Field label="Server URL">
         <input
           required
           type="url"

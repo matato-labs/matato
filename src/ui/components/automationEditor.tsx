@@ -50,11 +50,9 @@ function ScheduleTimezone({
 function RunOptions({
   value,
   setValue,
-  creating,
 }: {
   value: AutomationInput;
   setValue: (value: AutomationInput) => void;
-  creating: boolean;
 }) {
   return (
     <>
@@ -66,13 +64,6 @@ function RunOptions({
         />{' '}
         Enabled
       </label>
-      {creating && (
-        <p className="text-xs leading-relaxed text-muted">
-          {value.enabled
-            ? 'Scheduled runs will start at the next matching time.'
-            : 'Paused. Enable scheduled runs when you are ready.'}
-        </p>
-      )}
       <details>
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
           Advanced run options
@@ -85,9 +76,6 @@ function RunOptions({
           />{' '}
           Allow overlapping runs
         </label>
-        <p className="text-xs leading-relaxed text-muted">
-          Allow another run to start before the previous one finishes.
-        </p>
       </details>
     </>
   );
@@ -257,7 +245,7 @@ export function AutomationEditor({
           errors={action.fields.user_prompt}
           onChange={(user_prompt) => setValue({ ...value, user_prompt })}
         />
-        <RunOptions value={value} setValue={setValue} creating={!automation} />
+        <RunOptions value={value} setValue={setValue} />
         <AutomationActions
           pending={action.pending}
           ready={!!settings.value && draft.ready}

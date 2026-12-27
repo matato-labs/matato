@@ -24,6 +24,14 @@ import type {
   SessionsDependencies,
 } from './types.ts';
 
+function nativeSpeech(runtime: Runtime, event: PiEvent) {
+  return (
+    runtime.process.nativeVoice?.active &&
+    event.type === 'message_end' &&
+    event.message.role === 'user'
+  );
+}
+
 function webCommand(cmd: RpcCommand): RpcCommand {
   const prompt = cmd.type === 'prompt' || cmd.type === 'steer' || cmd.type === 'follow_up';
 
@@ -152,6 +160,8 @@ export class SessionRuntimeController {
   trackEvent = (id: string, runtime: Runtime, event: PiEvent): void => {
     if (event.type === 'extension_ui_request' && runtime.view.dialog === event)
       this.dialogTimer(id, runtime);
+
+    if (nativeSpeech(runtime, event)) this.service.repo.markNativeSpeech(id);
 
     if (event.type === 'session_info_changed' && event.name?.trim())
       this.service.updateMetadata(id, { name: event.name.trim() });

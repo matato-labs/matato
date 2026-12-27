@@ -69,7 +69,7 @@ export class CodexClient {
 
   /** Start the server and queue requests behind the initialization handshake. */
   constructor(
-    private readonly options: HarnessOptions,
+    private readonly options: HarnessOptions & { voice?: boolean },
     private readonly onNotification: (method: string, params: JsonObject) => void,
     private readonly onExit: (error: Error) => void,
     extraEnv: Record<string, string> = {},
@@ -114,7 +114,10 @@ export class CodexClient {
       this.fail(new Error('Codex closed its output'));
     });
 
-    this.ready = this.call('initialize', { clientInfo: { name: 'matato', version: '1.0.0' } })
+    this.ready = this.call('initialize', {
+      ...(options.voice ? { capabilities: { experimentalApi: true } } : {}),
+      clientInfo: { name: 'matato', version: '1.0.0' },
+    })
       .then(() => this.write({ method: 'initialized', params: {} }))
       .catch((error: Error) => this.fail(error));
   }

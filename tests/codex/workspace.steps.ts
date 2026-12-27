@@ -19,6 +19,7 @@ type Workspace = {
   root: string;
   app: Awaited<ReturnType<typeof startApplication>>;
   id: string;
+  call: string;
 };
 
 const worker = `
@@ -39,7 +40,34 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   if (type === 'get_commands' || type === 'get_available_thinking_levels' || type === 'get_messages')
     return send({type:'response',id,command:type,success:true,data:{}});
   if (method === 'initialize') reply({});
+  if (method === 'thread/start' && params.model === 'gpt-6.2-sol') reply({thread:{id:threadId},model:'test'});
+  if (method === 'account/read') reply({account:{type:'chatgpt'}});
+  if (method === 'thread/realtime/start') {
+    require('node:assert/strict').deepEqual(params.transport,{type:'webrtc',sdp:'v=0\\r\\noffer'});
+    if (params.threadId !== threadId || params.version !== 'v3' || params.outputModality !== 'audio') process.exit(1);
+    reply({});
+    const method='thread/realtime/transcript/done';
+    send({method,params:{threadId:'unrelated',role:'assistant',text:'Wrong thread'}});
+    send({method,params:{threadId,role:'user',text:'  Seven plus five?'}});
+    send({method,params:{threadId,role:'assistant',text:' Twelve.'}});
+    if (require('node:fs').existsSync('delegate')) {
+      send({method:'turn/started',params:{threadId,turn:{id:''}}});
+      send({method:'turn/started',params:{threadId,turn:{id:turn.id}}});
+      const item = {id:'task',type:'agentMessage',text:'Task finished'};
+      send({method:'item/completed',params:{threadId,turnId:turn.id,item}});
+      send({method:'turn/completed',params:{threadId,turn}});
+    }
+    send({method:'thread/realtime/sdp',params:{threadId,sdp:'answer'}});
+  }
+  if (method === 'thread/realtime/stop') {
+    reply({});
+    send({method:'thread/realtime/closed',params:{threadId}});
+  }
   if (method === 'thread/start' && params.model === 'test' && params.ephemeral) reply({thread:{id:threadId},model:'test'});
+  if (method === 'model/list' && require('node:fs').existsSync('disconnect')) {
+    reply({data:[]});
+    return send({method:'thread/realtime/closed',params:{threadId}});
+  }
   if (method === 'model/list') reply({data:[
     {model:'native',isDefault:true},
     {model:'test',supportedReasoningEfforts:[{reasoningEffort:'high'}]}
@@ -63,22 +91,27 @@ Given<Workspace>('a workspace with Pi and Codex workers', async function () {
   mkdirSync(uiDirectory);
   writeFileSync(join(uiDirectory, 'index.html'), '<!doctype html>');
 
-  const selected = (): Harness => this.app.services.settings.get().harness;
+  await openWorkspace(this);
+});
+
+async function openWorkspace(world: Workspace) {
+  const uiDirectory = join(world.root, 'ui');
+  const selected = (): Harness => world.app.services.settings.get().harness;
   const pi = createHarness(selected, {
-    workingDirectory: this.root,
+    workingDirectory: world.root,
     executable: process.execPath,
     executableArgs: ['-e', worker, '--'],
   });
 
-  this.app = await startApplication({
+  world.app = await startApplication({
     port: 0,
-    dataDirectory: this.root,
+    dataDirectory: world.root,
     uiDirectory,
     startWorkers: false,
     pi,
   });
-  this.app.services.sessions.start();
-});
+  world.app.services.sessions.start();
+}
 
 After<Workspace>({ tags: '@harnessWorkspace' }, async function () {
   await this.app?.close();
@@ -227,4 +260,126 @@ Then<Workspace>('the reopened session still caps the displayed messages', functi
   const { messages } = this.app.services.sessions.snapshot(this.id).view;
   assert.deepEqual(messages[0].content, [{ type: 'text', text: promptText.slice(0, 24_000) }]);
   assert.equal(messages.at(-1)?.content, replyText.slice(0, 24_000));
+});
+
+When<Workspace>('I connect a native voice call through Codex', async function () {
+  const { sessions } = this.app.services;
+  this.call = sessions.startCall(this.id);
+  const url = new URL('/api/ui/sessions/' + this.call + '/native-voice', this.app.url);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sdp: 'v=0\r\noffer' }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { sdp: 'answer' });
+});
+
+Then<Workspace>('the call contains both spoken messages without a second prompt', function () {
+  const { sessions } = this.app.services;
+  assert.deepEqual(
+    sessions.snapshot(this.call).view.messages.map(({ role, content }) => ({ role, content })),
+    [
+      { role: 'user', content: [{ type: 'text', text: 'Seven plus five?' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Twelve.' }] },
+    ],
+  );
+  assert.equal(sessions.turns(this.call).length, 0);
+  assert.equal(sessions.snapshot(this.id).view.messages.length, 0);
+});
+
+Then<Workspace>('that call refuses a second connection and API voice prompts', async function () {
+  const { sessions } = this.app.services;
+  await assert.rejects(sessions.nativeVoice(this.call, 'offer'));
+  assert.equal(
+    sessions.submitVoicePrompt(this.call, crypto.randomUUID(), 'Repeated'),
+    'Native voice already connected.',
+  );
+  await hangUp(this);
+  const [recap] = sessions.turns(this.call);
+  assert.equal(recap.source_kind, 'voice_summary');
+  assert.match(recap.input.message, /user Seven plus five\?\nassistant Twelve\./);
+  assert.match(String(sessions.snapshot(this.id).view.messages[0]?.content), /First reply/);
+  await assert.rejects(sessions.nativeVoice(this.call, 'offer'));
+});
+
+When<Workspace>(
+  'I create a Codex conversation without opening the written chat',
+  async function () {
+    const { settings, agents, sessions } = this.app.services;
+    settings.update({ harness: 'codex', model: 'codex/test' });
+    this.id = (
+      await sessions.createForAgent(agents.create({ name: 'Caller' }).id, { start: false })
+    ).id;
+    assert.equal(sessions.get(this.id)?.session_file, null);
+  },
+);
+
+When<Workspace>('Codex closes realtime while the browser is still connected', async function () {
+  const { sessions } = this.app.services;
+  const exited = new Promise<string>((resolve) => {
+    const unsubscribe = sessions.subscribe(this.call, ({ update }) => {
+      if (update.type !== 'exit') return;
+      unsubscribe();
+      resolve(update.error);
+    });
+  });
+  writeFileSync(join(this.root, 'disconnect'), '');
+  await sessions.command(this.call, { type: 'get_available_models' });
+  assert.equal(await exited, 'Native voice disconnected');
+});
+
+When<Workspace>('I restart the workspace and hang up', async function () {
+  await this.app.close();
+  await openWorkspace(this);
+  const { sessions } = this.app.services;
+  await assert.rejects(sessions.nativeVoice(this.call, 'offer'), /Inactive call/);
+  await hangUp(this);
+});
+
+async function hangUp({ app, id, call }: Workspace) {
+  const { sessions } = app.services;
+  const resync = new Promise<void>((resolve) => {
+    const unsubscribe = sessions.subscribe(id, ({ update }) => {
+      if (update.type !== 'resync') return;
+      unsubscribe();
+      resolve();
+    });
+  });
+  sessions.endCall(call);
+  await resync;
+}
+
+Then<Workspace>(
+  'the written chat warns about the missing recap without replaying speech',
+  function () {
+    const { sessions } = this.app.services;
+    assert.equal(sessions.turns(this.call).length, 0);
+    assert.match(
+      String(sessions.snapshot(this.id).view.messages[0]?.content),
+      /Check any unfinished actions/,
+    );
+  },
+);
+
+Then<Workspace>('resetting the conversation removes the call note', async function () {
+  const { sessions } = this.app.services;
+  await sessions.resetForAgent(sessions.get(this.id)!.agent_id!);
+  assert.deepEqual(sessions.snapshot(this.id).view.messages, []);
+});
+
+When<Workspace>('Codex announces an empty turn ID before a voice task', function () {
+  writeFileSync(join(this.root, 'delegate'), '');
+});
+
+Then<Workspace>('the delegated task completes on the call thread', function () {
+  const { sessions } = this.app.services;
+  const { messages } = sessions.snapshot(this.call).view;
+  assert.equal(messages.length, 3);
+  assert.deepEqual(messages.at(-1)?.content, [{ type: 'text', text: 'Task finished' }]);
+  assert.equal(messages.at(-1)?.stopReason, 'stop');
+  assert.equal(sessions.turns(this.call).length, 0);
+  assert.equal(sessions.snapshot(this.id).view.messages.length, 0);
+  sessions.endCall(this.call);
 });
