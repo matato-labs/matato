@@ -9,7 +9,7 @@ export class NativeVoice {
   active = false;
 
   constructor(
-    private client: Pick<CodexClient, 'request'>,
+    private client: Pick<CodexClient, 'request' | 'fail'>,
     private thread: () => string,
   ) {}
 
@@ -58,6 +58,7 @@ export class NativeVoice {
     if (method === 'thread/realtime/sdp' && typeof params.sdp === 'string')
       this.answer?.(params.sdp);
     if (method === 'thread/realtime/error' || method === 'thread/realtime/closed') {
+      if (!this.finished && !this.answer) this.client.fail(new Error('Native voice disconnected'));
       this.answer?.('');
       this.finished = true;
       this.closed?.();

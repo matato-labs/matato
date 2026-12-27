@@ -2,11 +2,15 @@ import { request } from '../apiRequest.ts';
 
 export const voiceModeKey = 'matato.voiceMode';
 
-export function nativeEnabled() {
+export const voiceModeError =
+  'Could not read the live call mode. Check browser storage and try again.';
+
+export function readVoiceMode(): 'api' | 'native' | undefined {
   try {
-    return window.localStorage.getItem(voiceModeKey) === 'native';
+    const mode = window.localStorage.getItem(voiceModeKey) ?? 'api';
+    if (mode === 'api' || mode === 'native') return mode;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -22,7 +26,7 @@ export class NativeCall {
 
   constructor(
     private signal: AbortSignal,
-    private phase: (value: 'listening' | 'speaking' | 'muted') => void,
+    private phase: (value: 'listening' | 'speaking' | 'speakingWhileMuted' | 'muted') => void,
     private failed: () => void,
   ) {
     signal.addEventListener(
@@ -35,24 +39,21 @@ export class NativeCall {
       },
       { once: true },
     );
-    const fail = () => {
-      if (!signal.aborted) this.failed();
-    };
     this.peer.onconnectionstatechange = () => {
-      if (['failed', 'closed', 'disconnected'].includes(this.peer.connectionState)) fail();
+      if (['failed', 'closed', 'disconnected'].includes(this.peer.connectionState)) this.fail();
     };
     this.peer.ontrack = ({ track }) => {
       if (signal.aborted) return;
       this.audio.srcObject = new MediaStream([track]);
-      void this.audio.play().catch(fail);
-      track.onended = fail;
+      void this.audio.play().catch(this.fail);
+      track.onended = this.fail;
     };
-    this.channel.onclose = this.channel.onerror = fail;
+    this.channel.onclose = this.channel.onerror = this.fail;
     this.channel.onmessage = ({ data }: MessageEvent<string>) => {
       if (signal.aborted) return;
       try {
         const event: TurnEvent = JSON.parse(data);
-        if (event.type === 'error') return fail();
+        if (event.type === 'error') return this.fail();
         if (event.type === 'output_transcript.added') this.speaking = true;
         if (event.type === 'turn.done' && event.turn?.role === 'assistant') {
           this.speaking = false;
@@ -60,16 +61,20 @@ export class NativeCall {
         }
         this.update();
       } catch {
-        fail();
+        this.fail();
       }
     };
   }
 
+  private fail = () => {
+    if (!this.signal.aborted) this.failed();
+  };
+
   private update() {
     if (this.channel.readyState !== 'open') return;
-    this.phase(
-      !this.mic?.enabled ? 'muted' : this.speaking && !this.audio.muted ? 'speaking' : 'listening',
-    );
+    const playing = this.speaking && !this.audio.muted;
+    if (!this.mic?.enabled) return this.phase(playing ? 'speakingWhileMuted' : 'muted');
+    this.phase(playing ? 'speaking' : 'listening');
   }
 
   mute(muted: boolean) {
@@ -86,9 +91,7 @@ export class NativeCall {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
     if (this.signal.aborted) return stream.getTracks().forEach((track) => track.stop());
     this.mic = stream.getAudioTracks()[0]!;
-    this.mic.onended = () => {
-      if (!this.signal.aborted) this.failed();
-    };
+    this.mic.onended = this.fail;
     this.peer.addTrack(this.mic);
     const signal = AbortSignal.any([this.signal, AbortSignal.timeout(35000)]);
     const offer = await this.peer.createOffer();

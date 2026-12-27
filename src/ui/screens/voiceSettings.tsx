@@ -1,9 +1,24 @@
-import { nativeEnabled, voiceModeKey } from '../hooks/nativeVoice.ts';
+import { useState } from 'react';
+
+import { Feedback } from '../components/common.tsx';
+import { readVoiceMode, voiceModeError, voiceModeKey } from '../hooks/nativeVoice.ts';
 import { ProviderKey } from './providerKey.tsx';
 import { SettingsLayout } from './settings.tsx';
 
 export function VoiceSettingsScreen() {
-  const native = nativeEnabled();
+  const [selected, setSelected] = useState(readVoiceMode);
+  const [error, setError] = useState<string>();
+
+  function select(mode: 'api' | 'native') {
+    try {
+      window.localStorage.setItem(voiceModeKey, mode);
+      setSelected(mode);
+      setError(undefined);
+    } catch {
+      setSelected(readVoiceMode());
+      setError('Could not save the live call mode. Check browser storage and try again.');
+    }
+  }
 
   return (
     <SettingsLayout section="voice">
@@ -18,13 +33,14 @@ export function VoiceSettingsScreen() {
                 className="radio radio-primary radio-sm"
                 name="voice-mode"
                 value={mode}
-                defaultChecked={native === (mode === 'native')}
-                onChange={() => window.localStorage.setItem(voiceModeKey, mode)}
+                checked={selected === mode}
+                onChange={() => select(mode)}
               />
               {mode === 'native' ? 'Native Voice (Codex, experimental)' : 'OpenAI Realtime API'}
             </label>
           ))}
         </fieldset>
+        <Feedback error={error ?? (selected ? undefined : voiceModeError)} />
         <p className="mt-2 mb-6 text-sm text-muted">
           Native Voice uses the host’s Codex ChatGPT login and plan allowance. Muting keeps the call
           connected. API calls, dictation and read-aloud use the OpenAI key below.

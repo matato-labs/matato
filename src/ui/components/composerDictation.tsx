@@ -101,7 +101,7 @@ function CallDuration() {
 }
 
 function CallStatus({ phase, status }: LiveVoice) {
-  const active = phase === 'recording' || phase === 'speaking';
+  const active = ['recording', 'speaking', 'speakingWhileMuted'].includes(phase);
 
   return (
     <p
@@ -120,7 +120,7 @@ const control = 'rounded-full! min-h-12 max-[900px]:size-14! max-[900px]:[&_svg]
 const quietControl = `${control} bg-base-content/8! text-base-content! enabled:hover:bg-base-content/15!`;
 
 function micAction({ phase, controls, live }: LiveVoice) {
-  if (['muted', 'disconnected', 'error'].includes(phase))
+  if (['muted', 'speakingWhileMuted', 'disconnected', 'error'].includes(phase))
     return { label: 'Resume voice', icon: Mic, disabled: !live, onClick: controls.resume };
   return { label: 'Mute voice', icon: MicOff, onClick: controls.mute };
 }
@@ -148,7 +148,7 @@ function CallControls({ voice, onEnd }: Pick<CallProps, 'voice' | 'onEnd'>) {
         label="Stop reply audio"
         icon={VolumeX}
         className={quietControl}
-        disabled={!['processing', 'speaking'].includes(phase)}
+        disabled={!['processing', 'speaking', 'speakingWhileMuted'].includes(phase)}
         onClick={stopReply}
       />
       <Action

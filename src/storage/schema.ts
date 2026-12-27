@@ -143,6 +143,7 @@ export const voiceCalls = sqliteTable(
     id: text('id')
       .primaryKey()
       .references(() => remoteSessions.id),
+    nativeSpeech: integer('native_speech', { mode: 'boolean' }).notNull().default(false),
     parentId: text('parent_id')
       .notNull()
       .references(() => remoteSessions.id),

@@ -1,0 +1,1 @@
+ALTER TABLE `voice_calls` ADD `native_speech` integer DEFAULT false NOT NULL;

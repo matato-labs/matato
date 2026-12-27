@@ -35,6 +35,6 @@ function callIssue(service: SessionsService, id: string) {
   const call = service.repo.call(id);
   if (!call || call.endedAt) return 'Start a live call before sending speech.';
 
-  if (service.runtimes.get(id)?.process.nativeVoice?.active)
+  if (call.nativeSpeech || service.runtimes.get(id)?.process.nativeVoice?.active)
     return 'Native voice already connected.';
 }

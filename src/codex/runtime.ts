@@ -60,17 +60,14 @@ export class CodexRuntime {
 
   private transcriptEvent(method: string, params: JsonObject) {
     const { role, text } = params;
-    if (
-      method === 'thread/realtime/transcript/done' &&
-      (role === 'user' || role === 'assistant') &&
-      typeof text === 'string' &&
-      text.trim()
-    ) {
-      this.emit({
-        type: 'message_end',
-        message: { role, content: [{ type: 'text', text: text.trim() }], timestamp: Date.now() },
-      });
-    }
+    if (method !== 'thread/realtime/transcript/done') return;
+    if (role !== 'user' && role !== 'assistant') return;
+    if (typeof text !== 'string' || !text.trim()) return;
+
+    this.emit({
+      type: 'message_end',
+      message: { role, content: [{ type: 'text', text: text.trim() }], timestamp: Date.now() },
+    });
   }
 
   notify(method: string, params: JsonObject) {
@@ -96,16 +93,19 @@ export class CodexRuntime {
 
   private adoptDelegation(method: string, params: JsonObject) {
     // A native delegation starts inside Codex, without a Matato prompt.
-    if (this.nativeVoice.active && method === 'turn/started' && !this.turn) {
-      this.turn = {
-        id: identifier(params.turn),
-        model: this.model.id,
-        events: new CodexEvents(this.emit, this.client.redact),
-        pending: [],
-        response: Promise.resolve({}),
-      };
-      this.emit({ type: 'agent_start' });
-    }
+    if (!this.nativeVoice.active || method !== 'turn/started' || this.turn) return;
+
+    const id = identifier(params.turn);
+    if (!id) return;
+
+    this.turn = {
+      id,
+      model: this.model.id,
+      events: new CodexEvents(this.emit, this.client.redact),
+      pending: [],
+      response: Promise.resolve({}),
+    };
+    this.emit({ type: 'agent_start' });
   }
 
   private emit = (event: PiEvent) => {

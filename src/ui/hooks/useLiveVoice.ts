@@ -8,7 +8,7 @@ import type { SessionView } from '../apiTypes.ts';
 import { maxTurnPause, VoiceDraft, VoiceLimitError } from './voiceDraft.ts';
 import { useChatError } from '../components/chatError.tsx';
 import { useSession } from './useSession.ts';
-import { NativeCall, nativeEnabled } from './nativeVoice.ts';
+import { NativeCall, readVoiceMode, voiceModeError } from './nativeVoice.ts';
 import { RealtimeVoice } from './realtimeVoice.ts';
 import { capture } from './voiceMicrophone.ts';
 import { metric, VoiceReply } from './voicePlayback.ts';
@@ -23,6 +23,7 @@ const labels = {
   sending: 'Working',
   processing: 'Thinking',
   speaking: 'Speaking',
+  speakingWhileMuted: 'Speaking · Microphone muted',
   muted: 'Muted',
   disconnected: 'Paused',
   error: 'Paused',
@@ -217,7 +218,10 @@ class Voice {
   };
 
   private async start(signal: AbortSignal) {
-    if (!this.callId && nativeEnabled()) {
+    const mode = this.callId ? 'api' : readVoiceMode();
+    if (!mode) return this.suspend('error', voiceModeError, true);
+
+    if (mode === 'native') {
       const native = new NativeCall(
         signal,
         (phase) => {

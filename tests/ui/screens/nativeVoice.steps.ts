@@ -23,7 +23,14 @@ Given<NativeWorld>('this device uses Native Voice', function () {
 When<NativeWorld>('I start a native call and mute the microphone', async function () {
   await this.ui.click('Start voice call');
   await this.ui.screen.findByText('Listening');
-  expect(this.request.mock.calls[0][0]).toBe('/api/ui/sessions/voice/native-voice');
+  expect(this.request).toHaveBeenCalledWith(
+    '/api/ui/sessions/voice/native-voice',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ sdp: 'offer' }) }),
+  );
+  expect(this.mic.peer.setRemoteDescription).toHaveBeenCalledWith({
+    type: 'answer',
+    sdp: 'answer',
+  });
   await this.ui.click('Mute voice');
   expect(this.mic.stream.getAudioTracks()[0].enabled).toBe(false);
 });
@@ -38,14 +45,42 @@ Then<NativeWorld>('resuming keeps the original native peer', async function () {
 Then<NativeWorld>('spoken output needs no API readback', async function () {
   this.ui.act(() => this.mic.peer.emit('output_transcript.added'));
   await this.ui.screen.findByText('Speaking');
-  await this.ui.click('Stop reply audio');
-  await this.ui.screen.findByText('Listening');
   expect(this.request).toHaveBeenCalledTimes(1);
   expect(this.mic.peer.commands).toEqual([]);
+});
+
+Then<NativeWorld>('stopping audio silences only the current assistant reply', async function () {
+  const { peer } = this.mic;
+  await this.ui.click('Stop reply audio');
+  await this.ui.screen.findByText('Listening');
+
+  this.ui.act(() => {
+    peer.emit('turn.done', { turn: { role: 'user' } });
+    peer.emit('output_transcript.added');
+  });
+  expect(this.ui.screen.getByText('Listening')).toBeDefined();
+
+  this.ui.act(() => {
+    peer.emit('turn.done', { turn: { role: 'assistant' } });
+    peer.emit('output_transcript.added');
+  });
+  await this.ui.screen.findByText('Speaking');
+  expect(this.request).toHaveBeenCalledTimes(1);
+  expect(peer.commands).toEqual([]);
 });
 
 Then<NativeWorld>('hanging up releases the native microphone', async function () {
   await this.ui.click('End voice');
   expect(this.mic.stopTrack).toHaveBeenCalledTimes(1);
   expect(this.mic.peer.close).toHaveBeenCalledTimes(1);
+});
+
+Then<NativeWorld>('I can stop a native reply while staying muted', async function () {
+  this.ui.act(() => this.mic.peer.emit('output_transcript.added'));
+  const stop = this.ui.screen.getByRole('button', { name: 'Stop reply audio' });
+  expect(stop.hasAttribute('disabled')).toBe(false);
+  await this.ui.click('Stop reply audio');
+  expect(stop.hasAttribute('disabled')).toBe(true);
+  await this.ui.screen.findByText('Muted');
+  expect(this.mic.stream.getAudioTracks()[0].enabled).toBe(false);
 });

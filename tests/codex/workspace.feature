@@ -38,3 +38,19 @@ Feature: Workspace harness routing
     And I connect a native voice call through Codex
     Then the call contains both spoken messages without a second prompt
     And that call refuses a second connection and API voice prompts
+
+  Scenario: A lost native connection survives a backend restart as a call note
+    Given a workspace with Pi and Codex workers
+    When I create a Codex conversation without opening the written chat
+    And I connect a native voice call through Codex
+    And Codex closes realtime while the browser is still connected
+    And I restart the workspace and hang up
+    Then the written chat warns about the missing recap without replaying speech
+    And resetting the conversation removes the call note
+
+  Scenario: An empty turn ID cannot stall a native voice delegation
+    Given a workspace with Pi and Codex workers
+    When I start a conversation with the Codex workspace default
+    And Codex announces an empty turn ID before a voice task
+    And I connect a native voice call through Codex
+    Then the delegated task completes on the call thread
