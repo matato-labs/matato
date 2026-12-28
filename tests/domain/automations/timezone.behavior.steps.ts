@@ -79,3 +79,32 @@ Then(
     expect(promptsFor(bed, session.id)).toEqual([]);
   },
 );
+
+async function editWithOffset({ bed }: ScenarioWorld, timezone: string) {
+  const before = await bed.json<{ configuration: { thinking_level: string } }>('/api/ui/settings');
+  const level = before.configuration.thinking_level === 'high' ? 'low' : 'high';
+  const response = await bed.request('/api/ui/settings', {
+    method: 'PATCH',
+    json: { timezone, thinking_level: level },
+  });
+  return { bed, before, response };
+}
+
+When(
+  'I change the thinking level and set the workspace timezone to {string}',
+  async function (this: ScenarioWorld, offset: string) {
+    this.result = await editWithOffset(this, offset);
+  },
+);
+
+Then(
+  'the timezone is rejected and all workspace settings are unchanged',
+  async function (this: ResultOf<typeof editWithOffset>) {
+    const { bed, before, response } = this.result;
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      errors: { timezone: ['must be a valid IANA timezone'] },
+    });
+    expect(await bed.json('/api/ui/settings')).toEqual(before);
+  },
+);
