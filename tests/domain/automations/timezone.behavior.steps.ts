@@ -1,6 +1,8 @@
 import { Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 import assert from 'node:assert/strict';
+
+import type { Configuration } from '../../../src/shared/apiTypes.ts';
 import {
   automationSources,
   createAutomation,
@@ -11,6 +13,36 @@ import {
 import type { ResultOf, ScenarioWorld } from '../../support/behavior.ts';
 import { holdForConfirmation, promptsFor } from '../../support/bots/fixtures.ts';
 import { createConversation } from '../../support/conversation.ts';
+import type { TestBed } from '../../support/testBed.ts';
+
+function readSettings(bed: TestBed) {
+  return bed.json<{ configuration: Configuration }>('/api/ui/settings');
+}
+
+async function editTimezoneAndThinkingLevel(
+  bed: TestBed,
+  timezone: string,
+  before: { configuration: Configuration },
+) {
+  const level = before.configuration.thinking_level === 'high' ? 'low' : 'high';
+
+  const response = await bed.request('/api/ui/settings', {
+    method: 'PATCH',
+    json: { timezone, thinking_level: level },
+  });
+
+  return { bed, before, response };
+}
+
+type EditWorld = ResultOf<typeof editTimezoneAndThinkingLevel>;
+
+async function expectRejectedEdit({ bed, before, response }: EditWorld['result']) {
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({
+    errors: { timezone: ['must be a valid IANA timezone'] },
+  });
+  expect(await readSettings(bed)).toEqual(before);
+}
 
 async function scheduleAJobInADifferentTimeZone(this: ScenarioWorld) {
   const { bed } = this;
@@ -26,7 +58,7 @@ async function scheduleAJobInADifferentTimeZone(this: ScenarioWorld) {
       })
     ).status,
   ).toBe(204);
-  const settings = await bed.json<{ configuration: { timezone: string } }>('/api/ui/settings');
+  const settings = await readSettings(bed);
   expect(settings.configuration.timezone).toBe(timezone);
   bed.pi.configure({
     turns: [holdForConfirmation()],
@@ -36,25 +68,19 @@ async function scheduleAJobInADifferentTimeZone(this: ScenarioWorld) {
   const automation = await createAutomation(bed, agent.id, { schedule });
 
   // When a mixed settings edit supplies an invalid timezone, no setting or job may change.
-  const invalid = await bed.request('/api/ui/settings', {
-    method: 'PATCH',
-    json: { timezone: 'Invalid/Timezone', thinking_level: 'high' },
-  });
-  expect(invalid.status).toBe(422);
-  expect(await invalid.json()).toEqual({
-    errors: { timezone: ['must be a valid IANA timezone'] },
-  });
-  expect(await bed.json('/api/ui/settings')).toEqual(settings);
+  const edit = await editTimezoneAndThinkingLevel(bed, 'Invalid/Timezone', settings);
+  await expectRejectedEdit(edit);
   expect(await bed.json(`/api/automations/${automation.id}`)).toEqual({ automation });
   await bed.restart();
 
   // Then startup loads the persisted timezone before the future event, which creates a real run.
   assert.ok(Date.now() < at, 'Backend must restart before the scheduled event');
-  expect(await bed.json('/api/ui/settings')).toEqual(settings);
+  expect(await readSettings(bed)).toEqual(settings);
   expect(await scheduledJobs(bed)).toBe(1);
   const run = await heldRun(bed, agent.id, expect, 25_000);
   return { at, run, agent, bed, session, automation };
 }
+
 When(
   'I schedule a job in a different time zone',
   { timeout: 45000 },
@@ -80,31 +106,18 @@ Then(
   },
 );
 
-async function editWithOffset({ bed }: ScenarioWorld, timezone: string) {
-  const before = await bed.json<{ configuration: { thinking_level: string } }>('/api/ui/settings');
-  const level = before.configuration.thinking_level === 'high' ? 'low' : 'high';
-  const response = await bed.request('/api/ui/settings', {
-    method: 'PATCH',
-    json: { timezone, thinking_level: level },
-  });
-  return { bed, before, response };
-}
-
 When(
   'I change the thinking level and set the workspace timezone to {string}',
   async function (this: ScenarioWorld, offset: string) {
-    this.result = await editWithOffset(this, offset);
+    const before = await readSettings(this.bed);
+
+    this.result = await editTimezoneAndThinkingLevel(this.bed, offset, before);
   },
 );
 
 Then(
   'the timezone is rejected and all workspace settings are unchanged',
-  async function (this: ResultOf<typeof editWithOffset>) {
-    const { bed, before, response } = this.result;
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({
-      errors: { timezone: ['must be a valid IANA timezone'] },
-    });
-    expect(await bed.json('/api/ui/settings')).toEqual(before);
+  async function (this: EditWorld) {
+    await expectRejectedEdit(this.result);
   },
 );
