@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { vi } from 'vitest';
+import { fn } from 'jest-mock';
 
 import { createPi } from '../../../src/pi/index.ts';
 import { startApplication } from '../../../src/server/bootstrap.ts';
@@ -23,7 +23,7 @@ export async function credentialFixture() {
   let bridge = createBridge();
   let token = '';
   const values = new Map<string, string>();
-  const nativeRead = vi.fn((key: string) => values.get(key) ?? null);
+  const nativeRead = fn((key: string) => values.get(key) ?? null);
   const secretStore = createNativeSecretStore({
     dataDir: data,
     entryFactory: (service, account) => {

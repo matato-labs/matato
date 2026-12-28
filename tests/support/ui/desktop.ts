@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { fn } from 'jest-mock';
 
 import type {
   DesktopBridge,
@@ -27,13 +27,13 @@ export function desktop(overrides: Partial<WorkspaceState> = {}) {
     sandboxed: true,
     contextIsolated: true,
     workspaces: {
-      state: vi.fn(async () => state),
-      connect: vi.fn(async () => state),
+      state: fn(async () => state),
+      connect: fn(async () => state),
     },
     connections: {
-      list: vi.fn(async () => preferences),
-      save: vi.fn(async () => preferences),
-      remove: vi.fn(async () => preferences),
+      list: fn(async () => preferences),
+      save: fn(async () => preferences),
+      remove: fn(async () => preferences),
     },
   };
   Object.defineProperty(window, 'desktop', { configurable: true, value: bridge });

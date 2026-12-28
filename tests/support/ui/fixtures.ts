@@ -1,3 +1,4 @@
+import { session } from './session.ts';
 import type {
   Agent,
   Automation,
@@ -6,9 +7,6 @@ import type {
   Connection,
   Model,
   Secret,
-  SessionRecord,
-  SessionView,
-  Snapshot,
   Webhook,
 } from '../../../src/ui/apiTypes.ts';
 import type { WorkspaceState } from '../../../src/ui/hooks/useWorkspace.ts';
@@ -91,32 +89,6 @@ export function connection(overrides: Partial<Connection> = {}): Connection {
   };
 }
 
-export function session(overrides: Partial<SessionRecord> = {}): SessionRecord {
-  return { id: 'trip', name: 'Berlin weekend', agent_id: 1, status: 'settled', ...overrides };
-}
-
-export function view(overrides: Partial<SessionView> = {}): SessionView {
-  return { status: 'settled', messages: [], ...overrides };
-}
-
-export function populatedView(overrides: Partial<SessionView> = {}): SessionView {
-  return view({
-    messages: [
-      { role: 'user', content: 'Plan a weekend in Berlin.' },
-      {
-        role: 'assistant',
-        content:
-          '## Berlin weekend\n\n- Visit **Museum Island**.\n- Walk in Tiergarten.\n\n[City guide](https://example.com/berlin)',
-      },
-    ],
-    ...overrides,
-  });
-}
-
-export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
-  return { sequence: 1, metadata: session(), view: populatedView(), ...overrides };
-}
-
 export function workspace(overrides: Partial<WorkspaceState> = {}): WorkspaceState {
   return {
     id: 'trip',
@@ -139,6 +111,29 @@ export function workspace(overrides: Partial<WorkspaceState> = {}): WorkspaceSta
     onMetadata: () => {},
     ...overrides,
   };
+}
+
+export function groupedBotWorkspace(): WorkspaceState {
+  const state = workspace();
+  state.catalog.agents = [
+    agent({ role: 'Chief Technology Officer', is_working: true }),
+    agent({ id: 2, name: 'Research assistant', is_main: false, bot_group_id: 1, has_unread: true }),
+    agent({ id: 3, name: 'Old planner', is_main: false, archived_at: '2026-01-01' }),
+  ];
+
+  return state;
+}
+
+export function botSwitcher() {
+  const bots = [
+    agent({ name: 'Matato' }),
+    agent({ id: 2, name: 'Matis Research' }),
+    agent({ id: 3, name: 'Matis Support' }),
+    agent({ id: 4, name: 'Matis Archive', archived_at: timestamp }),
+  ];
+  const target = session({ id: 'matis-support', agent_id: 3, name: 'Matis Support' });
+
+  return { bots, target };
 }
 
 export const diagnostics: Diagnostics = {

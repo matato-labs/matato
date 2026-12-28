@@ -13,3 +13,13 @@ export function restoreGlobals() {
   }
   originals.clear();
 }
+
+// jsdom does not implement native dialog methods.
+export function stubDialogs() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}

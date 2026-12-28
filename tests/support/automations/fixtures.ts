@@ -1,8 +1,6 @@
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
-
-import type { TestContext } from 'vitest';
-
+import { eventually } from '../eventually.ts';
 import type { Automation, AutomationInput, SessionPage } from '../../../src/shared/apiTypes.ts';
 import { snapshot } from '../bots/fixtures.ts';
 import type { TestBed } from '../testBed.ts';
@@ -71,14 +69,17 @@ export async function automationRuns(bed: TestBed, agentId: number) {
 export async function heldRun(
   bed: TestBed,
   agentId: number,
-  expect: TestContext['expect'],
+  expect: typeof import('expect').expect,
   timeout = schedulerTimeout,
 ) {
-  await expect.poll(() => automationRuns(bed, agentId), { timeout }).toHaveLength(1);
+  await eventually(async () => expect(await automationRuns(bed, agentId)).toHaveLength(1), {
+    timeout,
+  });
   const [run] = await automationRuns(bed, agentId);
-  await expect
-    .poll(async () => (await snapshot(bed, run.id)).view.dialog, { timeout: schedulerTimeout })
-    .toMatchObject({ id: 'hold' });
+  await eventually(
+    async () => expect((await snapshot(bed, run.id)).view.dialog).toMatchObject({ id: 'hold' }),
+    { timeout: schedulerTimeout },
+  );
   return run;
 }
 

@@ -4,7 +4,7 @@ import { spyOn } from 'jest-mock';
 
 import { api } from '../../../src/ui/api.ts';
 import { Conversation } from '../../../src/ui/screens/conversation.tsx';
-import { session, snapshot, view } from './fixtures.ts';
+import { session, snapshot, view } from './session.ts';
 import { controlSession } from './socket.ts';
 
 export function setupVoice() {

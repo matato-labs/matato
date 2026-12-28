@@ -2,7 +2,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from 'expect';
 import { fn, type Mock } from 'jest-mock';
 
-import { snapshot, view } from '../../support/ui/fixtures.ts';
+import { snapshot, view } from '../../support/ui/session.ts';
 import { stubGlobal } from '../../support/ui/globals.ts';
 import type { DomWorld } from '../dom.steps.ts';
 

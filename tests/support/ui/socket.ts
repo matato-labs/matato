@@ -1,7 +1,7 @@
 import { stubGlobal } from './globals.ts';
 
 import type { SessionReadRequest, SnapshotEvent } from '../../../src/ui/apiTypes.ts';
-import { snapshot } from './fixtures.ts';
+import { snapshot } from './session.ts';
 
 /** Control delivery and reconnects while running the real session hook. */
 export function controlSession(initial?: (url: string) => SnapshotEvent | undefined) {
