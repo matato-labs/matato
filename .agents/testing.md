@@ -7,12 +7,12 @@ Shared infrastructure belongs in `tests/support/`, not in production modules.
 ```sh
 npm ci
 npm run check  # Typecheck, lint, format, and architecture checks.
-npm test  # Cucumber scenarios, then the remaining Vitest integration and UI projects.
+npm test  # Cucumber scenarios, then rendered UI snapshots.
 npm run unit
 npm run unit -- --name 'Browser admissions'
 npm run unit -- --tags '@backend or @dom'
 npm run architecture
-npx --no-install vitest run --project features
+npm run unit -- --tags '@channel or @interaction'
 npm run test:ui
 npm run test:ui -- -u  # Review snapshot changes before accepting them.
 ```
@@ -37,41 +37,24 @@ render helpers through `this.ui`. Keep rendered snapshots in Vitest.
 
 ## Integration and UI tests
 
-The Vitest `features` project builds the real UI once. CLI scenarios start the
+The Cucumber backend hook builds the real UI once. CLI scenarios start the
 actual backend. Each test gets a temporary home, SQLite database, transcripts,
 workspace, and an ephemeral HTTP port. HTTP and WebSocket connections are real.
 The bed disables telemetry and isolates the user's Pi configuration. On Linux,
 it points credential-store discovery at a nonexistent D-Bus socket. Tests do not
 require a Pi installation or model credentials.
 
-`test` in `support/fixtures.ts` owns startup and cleanup. `createConversation`
-creates its agent and session through HTTP, with default input and optional
-overrides. Extend an existing business scenario when it already covers the change.
-Keep setup, actions, and assertions in distinct blocks.
+The `@backend` hook owns startup and cleanup. Import `createConversation` from
+`tests/support/conversation.ts` and `expect` from `expect`. Use `eventually`
+for bounded polling of observable results. For scenarios that start custom
+services, tag them `@behavior @isolated` and register cleanup using
+`this.resources.defer`. See `tests/server/api/voiceTurns.behavior.steps.ts`
+for the HTTP and streaming boundary.
 
-```ts
-import { createConversation, expect, test } from '../../support/fixtures.ts';
-
-test('a trip request produces an answer', async ({ bed }) => {
-  bed.pi.configure({ turns: [{ text: 'Visit Museum Island.' }] });
-  const { session } = await createConversation(bed, { name: 'Trip planner' });
-  const events = await bed.events(session.id);
-  await events.waitFor((frame) => frame.type === 'snapshot');
-
-  const response = await bed.request(`/api/ui/sessions/${session.id}/command`, {
-    method: 'POST',
-    json: { type: 'prompt', message: 'Plan a weekend.' },
-  });
-
-  expect(response.status).toBe(204);
-  const answer = await events.waitFor(
-    (frame) =>
-      frame.type === 'change' &&
-      Boolean(frame.change.messages?.some((message) => message.role === 'assistant')),
-  );
-  expect(answer).toMatchObject({ change: { messages: [{ role: 'assistant' }] } });
-});
-```
+For DOM examples that need the seeded workspace, add `@interaction` to
+`@dom`. Import the JSX helper dynamically from the step so React sees the
+current document. Bind queries to `within(document.body)` and pass the current
+document to user-event. Use the World to carry results from When to Then.
 
 `support/pi/mockPi.ts` installs a test-only `pi` executable on the child PATH.
 It runs the JSONL protocol over stdin/stdout and persists real transcript records.
@@ -123,7 +106,7 @@ node --import tsx tests/support/matatoTestingFixture.ts
 ```
 
 In another terminal, set `origin` to the printed loopback URL and run. Do not
-rebuild the UI or run Vitest while replay is active; both can replace UI assets.
+rebuild the UI or run backend scenarios while replay is active; both can replace UI assets.
 
 ```sh
 matato-testing describe --scenarios
@@ -151,11 +134,11 @@ defaults, local theme and channel drafts, and diagnostics. It sends no prompts
 and leaves scheduled jobs paused.
 
 MatatoTesting browser replay does not forward upstream WebSockets. The HTTP
-suite checks the completion socket; `tests/server/api/events.test.ts` checks the
-live conversation stream. The workspace Vitest scenarios cover the keyboard bot
+suite checks the completion socket; `tests/server/api/events.behavior.feature` checks the
+live conversation stream. The workspace UI tests cover the keyboard bot
 switcher and composing bot mentions. Browser replay cannot fill the password
 fields with its role/name and test-ID selectors. The HTTP suite checks secret
-and channel credential lifecycle. `tests/server/api/webhooks.test.ts` checks authenticated
+and channel credential lifecycle. `tests/server/api/webhooks.behavior.feature` checks authenticated
 webhook delivery, duplicate delivery, and token revocation; MatatoTesting cannot
 insert a captured token into a later request header. Real models, external
 providers, and native OS credential stores are not part of this fixture.
@@ -208,7 +191,7 @@ shared Pi runner for owner-scoped management. Database-upgrade tests remain excl
 
 ## Channels
 
-Use `test` from `support/channels/fixtures.ts` with `{ channelBed: bed, expect }`.
+Use `@behavior @channel` and read `this.channelBed` in the step.
 The channel bed adds a local Telegram HTTP simulator to the same CLI bed. The
 production adapter, workers, services, SQLite, and transcript code stay real.
 A child-only preload redirects Telegram requests and replaces the OS credential
@@ -224,31 +207,20 @@ Use production timers and bounded polling, not fixed sleeps or manual worker tic
 Channels are text-only. Telegram captions remain text messages; attachments are ignored.
 
 Channel cases can run concurrently because each bed owns its storage and simulator.
-Always use the test context's `expect` in concurrent tests, not global `expect`.
 Place provider scenarios in `tests/channel/telegram/`,
 delivery scenarios in `tests/channel/delivery/`, and HTTP contracts in `tests/server/api/`.
 
 ## Pi extension tests
 
-Run these separately from the root Vitest suite:
+Run these separately from the root suites:
 
 ```sh
 (cd pi-package && npm ci --ignore-scripts)
 (cd pi-package && npm run check && npm test)
 ```
 
-`pi-package/tests/extensions.test.ts` loads all eight actual extensions through
-the installed Pi SDK, using isolated discovery directories. It checks registered
-tools, including native browser tools, without starting a browser. Memory mutations
-run through SDK-registered tools. `bridgeTools.test.ts` executes registered tools
-against loopback HTTP servers. It checks routes, authentication, validation,
-redaction, redirects, and cancellation without retrying uncertain work. Timeout
-cases inject cancellation at the configured deadline boundary, not elapsed time.
-`memoryConcurrency.test.ts` checks independent workers, stale edits, creation
-races, real `flock` blocking/cancellation, and path security. These concurrency
-cases require Linux `flock` and `/proc`. No test uses model-driven tool selection.
-`pdf.test.ts` exercises registered PDF tools on Linux with LibPDF. It verifies
-preservation of originals, form filling, encryption, and bounded text extraction.
+The package runs its own Cucumber features. `pi-package/tests/mcp.feature`
+checks worker-scoped MCP registration and rejection of invalid configuration.
 
 DOM snapshots do not check CSS layout; behavior tests do not replace real-browser
 checks. The suite is not a replacement for all deleted coverage. Exhaustive tool

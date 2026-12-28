@@ -1,3 +1,4 @@
+import { eventually } from './eventually.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,6 +62,7 @@ export async function createTestBed(scenario: PiScenario = {}, options: TestBedO
 
   return {
     root,
+    eventually,
     environment,
     pi,
     ...createHttpClient(() => url),

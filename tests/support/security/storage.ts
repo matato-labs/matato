@@ -3,14 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import Database from 'better-sqlite3';
-import type { ExpectStatic } from 'vitest';
 
 import type { TestBed } from '../testBed.ts';
 
 export function expectDatabaseRedacted(
   bed: TestBed,
   values: Array<string>,
-  expect: ExpectStatic,
+  expect: typeof import('expect').expect,
 ): void {
   const path = join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3');
   const files = [path, `${path}-wal`, `${path}-shm`]
@@ -25,7 +24,7 @@ export function expectStoredCapability(
   bed: TestBed,
   capability: { webhook: { id: string }; token: string },
   tokens: Array<string>,
-  expect: ExpectStatic,
+  expect: typeof import('expect').expect,
 ): void {
   const path = join(bed.environment.HOME!, '.config', 'matato-dev', 'matato.sqlite3');
   const sqlite = new Database(path, { readonly: true, fileMustExist: true });

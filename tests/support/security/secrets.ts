@@ -1,8 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-
-import type { ExpectStatic } from 'vitest';
-
+import { eventually } from '../eventually.ts';
 import type { Secret } from '../../../src/shared/apiTypes.ts';
 import { httpResults, snapshot, submitPrompt } from '../bots/fixtures.ts';
 import type { MockRequest } from '../pi/scenario.ts';
@@ -26,18 +24,25 @@ export function listSecrets(bed: TestBed) {
   return bed.json<{ configured: boolean; secrets: Array<Secret> }>('/api/ui/secrets');
 }
 
-export async function readFromPi(bed: TestBed, sessionId: string, expect: ExpectStatic, count = 1) {
+export async function readFromPi(
+  bed: TestBed,
+  sessionId: string,
+  expect: typeof import('expect').expect,
+  count = 1,
+) {
   const previous = httpResults(bed, sessionId).length;
   await submitPrompt(bed, sessionId, 'Read the configured secrets without quoting their values.');
-  await expect
-    .poll(() => httpResults(bed, sessionId).length, { timeout: 5000, interval: 25 })
-    .toBe(previous + count);
-  await expect
-    .poll(async () => (await snapshot(bed, sessionId)).view.status, {
+  await eventually(async () => expect(httpResults(bed, sessionId).length).toBe(previous + count), {
+    timeout: 5000,
+    interval: 25,
+  });
+  await eventually(
+    async () => expect((await snapshot(bed, sessionId)).view.status).toBe('settled'),
+    {
       timeout: 5000,
       interval: 25,
-    })
-    .toBe('settled');
+    },
+  );
   return httpResults(bed, sessionId).slice(previous);
 }
 
@@ -45,7 +50,7 @@ export async function expectRedactedSurfaces(
   bed: TestBed,
   sessionId: string,
   values: Array<string>,
-  expect: ExpectStatic,
+  expect: typeof import('expect').expect,
 ): Promise<void> {
   const surfaces = await Promise.all(
     [

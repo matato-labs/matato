@@ -1,6 +1,6 @@
 import type { Connection, SessionRecord } from '../../../src/shared/apiTypes.ts';
 import type { TelegramMessage, TelegramUpdate } from '../../../src/channel/telegram/events.ts';
-import { test as base } from '../fixtures.ts';
+
 import { createTestBed } from '../testBed.ts';
 import { createProviderServer, telegramToken } from './providerServer.ts';
 
@@ -35,17 +35,6 @@ export async function createChannelBed(
 
 export type ChannelTestBed = Awaited<ReturnType<typeof createChannelBed>>;
 export type ChannelConnection = Connection & { agent_id: number; epoch: number };
-
-export const test = base.extend<{ channelBed: ChannelTestBed }>({
-  channelBed: async ({ task: _task }, use) => {
-    const bed = await createChannelBed();
-    try {
-      await use(bed);
-    } finally {
-      await bed.close();
-    }
-  },
-});
 
 export async function connectIntegration(bed: ChannelTestBed): Promise<ChannelConnection> {
   const { connection } = await bed.json<{ connection: ChannelConnection }>('/api/ui/connections', {
@@ -97,3 +86,5 @@ export function receiveMessage(
     telegramUpdate(id, { chat: { id: Number(channelId), type: 'private' }, text }),
   );
 }
+
+export type { ResultOf, ScenarioWorld } from '../behavior.ts';

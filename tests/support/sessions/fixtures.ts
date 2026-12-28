@@ -1,8 +1,6 @@
 import { once } from 'node:events';
-
-import type { TestContext } from 'vitest';
+import { eventually } from '../eventually.ts';
 import WebSocket from 'ws';
-
 import type {
   Agent,
   SessionRecord,
@@ -33,7 +31,7 @@ export async function unreadAgents(bed: TestBed): Promise<Array<number>> {
     .sort((left, right) => left - right);
 }
 
-export async function createHistory(bed: TestBed, expect: TestContext['expect']) {
+export async function createHistory(bed: TestBed, expect: typeof import('expect').expect) {
   const { session } = await createConversation(bed);
   bed.pi.configure({
     sessions: {
@@ -44,15 +42,16 @@ export async function createHistory(bed: TestBed, expect: TestContext['expect'])
   });
   for (let index = 0; index < 26; index++) {
     await submitPrompt(bed, session.id, `Question ${index}.`);
-    await expect
-      .poll(
-        async () => {
-          const { view } = await snapshot(bed, session.id);
-          return [view.status, view.messages.length];
-        },
-        { timeout: 5000 },
-      )
-      .toEqual(['settled', (index + 1) * 2]);
+    await eventually(
+      async () =>
+        expect(
+          await (async () => {
+            const { view } = await snapshot(bed, session.id);
+            return [view.status, view.messages.length];
+          })(),
+        ).toEqual(['settled', (index + 1) * 2]),
+      { timeout: 5000 },
+    );
   }
   return { session, saved: await snapshot(bed, session.id) };
 }
@@ -80,7 +79,7 @@ export async function expectHistoryPages(
   bed: TestBed,
   sessionId: string,
   saved: Snapshot,
-  expect: TestContext['expect'],
+  expect: typeof import('expect').expect,
 ) {
   const path = `/api/ui/sessions/${sessionId}/snapshot`;
   const latest = await bed.json<Snapshot>(`${path}?history_limit=2`);

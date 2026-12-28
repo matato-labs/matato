@@ -14,7 +14,9 @@ The same file formats host context, bot messages, webhook events, automation res
 
 All tests must use Cucumber or snapshot testing. Use Cucumber for unit, integration, and UI behavior tests. Write scenarios in `.feature` files and step definitions in sibling `.steps.ts` files.
 
-Use Vitest only for rendered UI snapshots. Do not add non-snapshot Vitest tests or new cases to existing non-snapshot Vitest tests. Write those cases in Cucumber instead.
+Describe setup, action and expected result in domain language. Keep data on the scenario World. Use `@backend` for a fresh CLI instance, `@behavior @channel` for simulated Telegram, and `@dom` for UI behavior. Put JSX in a helper loaded after DOM setup. Use Scenario Outlines for repeated inputs.
+
+Run `npm run unit` for Cucumber or filter with `npm run unit -- --tags @channel`. Run `npm run test:ui` for rendered snapshots in `tests/ui/**/*.test.tsx`. Reserve Vitest for these snapshots. For an intentional rendering change, run `npm run test:ui -- -u` and review each changed baseline. Run `npm test` for both suites.
 
 See the [testing guide](.agents/testing.md) for fixtures, file layout, and commands.
 

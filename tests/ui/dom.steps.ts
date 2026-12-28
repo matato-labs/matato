@@ -11,7 +11,7 @@ export interface DomWorld {
   cleanup: AsyncDisposableStack;
 }
 
-Before<DomWorld>({ tags: '@dom', timeout: 15000 }, async function () {
+Before<DomWorld>({ tags: '@dom', timeout: 15000 }, async function ({ pickle }) {
   this.cleanup = new AsyncDisposableStack();
   const environment = await builtinEnvironments.jsdom.setup(globalThis, {});
   this.cleanup.defer(() => environment.teardown(globalThis));
@@ -29,6 +29,10 @@ Before<DomWorld>({ tags: '@dom', timeout: 15000 }, async function () {
   try {
     const { createUi } = await import('../support/ui/scenario.tsx');
     this.ui = createUi();
+    if (pickle.tags.some((tag) => tag.name === '@interaction')) {
+      const { setupInteractions } = await import('../support/ui/interactions.ts');
+      setupInteractions(this);
+    }
     this.cleanup.defer(this.ui.close);
   } finally {
     hooks.deregister();
