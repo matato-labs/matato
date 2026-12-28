@@ -106,12 +106,12 @@ export async function checkDisplayDatedMessagesBesideCopyActions({
 export async function listenToAndCopyAFormattedReply() {
   const markdown =
     'Edit `src/ui/App.tsx` and `notes.md`. Read the [rail **guide**](https://example.com/private).\n\n`npm test` `process.env.API_KEY` `console.log`\n\n    indented secret\n\n~~~sh\necho secret\n~~~\n\n<pre><code>markup secret</code></pre><script>hidden secret</script><style>body {}</style>\n\n$ npm run test';
-  const fetch = mocks.fn(async (..._args: unknown[]) =>
+  const fetch = mocks.fn<typeof globalThis.fetch>(async () =>
     Response.json({ error: 'Configure playback in Settings.' }, { status: 503 }),
   );
   stubGlobal('fetch', fetch);
   observeAudio();
-  const clipboard = mocks.fn(async (..._args: unknown[]) => {});
+  const clipboard = mocks.fn<Clipboard['writeText']>().mockResolvedValue(undefined);
   stubGlobal('navigator', { clipboard: { writeText: clipboard } });
   const current = view({
     messages: [
@@ -406,4 +406,48 @@ export async function checkViewTheWorkingAvatarWithReducedMotion({
       ?.getAttribute('srcset'),
   ).toBe('/avatars/9.webp');
   expect(within(document.body).queryByRole('button', { name: /avatar animation/i })).toBeNull();
+}
+
+export async function reloadHistory() {
+  const screen = within(document.body);
+  const current = view({
+    status: 'failed',
+    error: 'The provider is unavailable.',
+    messages: [
+      { role: 'user', content: 'Check travel alerts.' },
+      { role: 'assistant', stopReason: 'error', errorMessage: 'Request timed out.' },
+    ],
+  });
+  const loadOlder = mocks.fn(async () => {});
+  const transcript = (
+    <Transcript
+      view={current}
+      start={50}
+      loadOlder={loadOlder}
+      historyError="Could not load older messages."
+    />
+  );
+
+  const { rerender } = renderUi(transcript);
+  expect(within(screen.getByRole('log')).getByText('Request timed out.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+  expect(loadOlder).toHaveBeenCalledTimes(1);
+
+  rerender(<Transcript view={current} start={50} loadOlder={loadOlder} loadingOlder />);
+
+  return { screen, loadOlder };
+}
+
+export async function checkReloadHistory({
+  screen,
+  loadOlder,
+}: Awaited<ReturnType<typeof reloadHistory>>) {
+  const loading = screen.getByRole('button', { name: 'Loading older messages…' });
+  expect(loading.hasAttribute('disabled')).toBe(true);
+  expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(
+    'Loading older messages…',
+  );
+  fireEvent.click(loading);
+  expect(loadOlder).toHaveBeenCalledTimes(1);
 }

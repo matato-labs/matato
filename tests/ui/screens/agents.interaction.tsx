@@ -6,18 +6,13 @@ import { api } from '../../../src/ui/api.ts';
 import { App } from '../../../src/ui/App.tsx';
 import { AgentForm } from '../../../src/ui/screens/agents.tsx';
 import { agent, models } from '../../support/ui/fixtures.ts';
+import { stubDialogs } from '../../support/ui/globals.ts';
 import { mocks } from '../../support/ui/interactions.ts';
 import { renderUi } from '../../support/ui/mount.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
 export async function createABotAndCorrectAFailedSave() {
-  // jsdom does not implement native dialog methods.
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open');
-  };
+  stubDialogs();
   mocked(api.agents).mockResolvedValue({ agents: [] });
   seedSession();
   const save = mocks
@@ -98,12 +93,7 @@ export async function cancelCreationFromRouteVariant(variant: string) {
   if (!Object.hasOwn(variants, variant)) throw new Error('Unknown example: ' + variant);
   const route = variants[variant as keyof typeof variants];
 
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open');
-  };
+  stubDialogs();
   // jsdom does not blur focused descendants when their background becomes inert.
   const setAttribute = HTMLElement.prototype.setAttribute;
   mocks.spyOn(HTMLElement.prototype, 'setAttribute').mockImplementation(function (
@@ -180,12 +170,7 @@ export async function checkCancelCreationFromRouteVariant({
 }
 
 export async function pressEscapeDuringAPendingBotSave() {
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open');
-  };
+  stubDialogs();
   mocked(api.agents).mockResolvedValue({ agents: [] });
   let rejectSave!: (error: Error) => void;
   mocks
@@ -231,12 +216,7 @@ export async function checkPressEscapeDuringAPendingBotSave({
 }
 
 export async function theCatalogArrivesDuringBotCreation() {
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open');
-  };
+  stubDialogs();
   let loadCatalog!: (result: { agents: Array<ReturnType<typeof agent>> }) => void;
   mocked(api.agents).mockImplementation(() => new Promise((resolve) => (loadCatalog = resolve)));
   seedSession();

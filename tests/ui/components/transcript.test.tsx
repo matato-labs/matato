@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from '@testing-library/react';
+
 import { expect, it, vi } from 'vitest';
 
 import { Transcript } from '../../../src/ui/components/transcript.tsx';
@@ -76,19 +76,4 @@ it('renders errors and retries older history with an accessible loading action',
     />
   );
   expect(staticUi(transcript)).toMatchSnapshot();
-
-  const { rerender } = renderUi(transcript);
-  expect(within(screen.getByRole('log')).getByText('Request timed out.')).toBeTruthy();
-  expect(screen.queryByRole('alert')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
-  expect(loadOlder).toHaveBeenCalledTimes(1);
-
-  rerender(<Transcript view={current} start={50} loadOlder={loadOlder} loadingOlder />);
-  const loading = screen.getByRole('button', { name: 'Loading older messages…' });
-  expect(loading.hasAttribute('disabled')).toBe(true);
-  expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(
-    'Loading older messages…',
-  );
-  fireEvent.click(loading);
-  expect(loadOlder).toHaveBeenCalledTimes(1);
 });

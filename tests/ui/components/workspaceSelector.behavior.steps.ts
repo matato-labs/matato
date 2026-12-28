@@ -47,3 +47,54 @@ Then(
     await checkFocusLeavesTheSelectorDuringVariant(this.result);
   },
 );
+
+When(
+  'I select the office server and try switching again while it connects',
+  async function (this: InteractionWorld) {
+    const { switchMachine } = await import('./workspaceSelector.interaction.tsx');
+    this.result = await switchMachine();
+  },
+);
+
+Then(
+  'the selector closes with focus restored and the office server selected',
+  async function (
+    this: ResultOf<typeof import('./workspaceSelector.interaction.tsx').switchMachine>,
+  ) {
+    const { checkSwitchMachine } = await import('./workspaceSelector.interaction.tsx');
+    await checkSwitchMachine(this.result);
+  },
+);
+
+When(
+  'I open the machine list during a pending connection',
+  async function (this: InteractionWorld) {
+    const { showPendingMachine } = await import('./workspaceSelector.interaction.tsx');
+    this.result = await showPendingMachine();
+  },
+);
+
+Then(
+  'all machine choices are disabled',
+  async function (
+    this: ResultOf<typeof import('./workspaceSelector.interaction.tsx').showPendingMachine>,
+  ) {
+    const { checkShowPendingMachine } = await import('./workspaceSelector.interaction.tsx');
+    await checkShowPendingMachine(this.result);
+  },
+);
+
+When('I retry a failed workspace list request', async function (this: InteractionWorld) {
+  const { retryDiscovery } = await import('./workspaceSelector.interaction.tsx');
+  this.result = await retryDiscovery();
+});
+
+Then(
+  'the local machine appears and the error clears after one retry',
+  async function (
+    this: ResultOf<typeof import('./workspaceSelector.interaction.tsx').retryDiscovery>,
+  ) {
+    const { checkRetryDiscovery } = await import('./workspaceSelector.interaction.tsx');
+    await checkRetryDiscovery(this.result);
+  },
+);

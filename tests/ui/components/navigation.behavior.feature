@@ -12,3 +12,7 @@ Feature: Navigation
   Scenario: Keeps an automation available for retry when deletion fails
     When automation removal fails in navigation
     Then Matato keeps an automation available for retry when deletion fails
+
+  Scenario: Create a category in the sidebar
+    When I submit a category name with surrounding spaces
+    Then the sidebar lists the trimmed category and closes the editor

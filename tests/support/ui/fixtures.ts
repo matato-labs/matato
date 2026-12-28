@@ -113,6 +113,29 @@ export function workspace(overrides: Partial<WorkspaceState> = {}): WorkspaceSta
   };
 }
 
+export function groupedBotWorkspace(): WorkspaceState {
+  const state = workspace();
+  state.catalog.agents = [
+    agent({ role: 'Chief Technology Officer', is_working: true }),
+    agent({ id: 2, name: 'Research assistant', is_main: false, bot_group_id: 1, has_unread: true }),
+    agent({ id: 3, name: 'Old planner', is_main: false, archived_at: '2026-01-01' }),
+  ];
+
+  return state;
+}
+
+export function botSwitcher() {
+  const bots = [
+    agent({ name: 'Matato' }),
+    agent({ id: 2, name: 'Matis Research' }),
+    agent({ id: 3, name: 'Matis Support' }),
+    agent({ id: 4, name: 'Matis Archive', archived_at: timestamp }),
+  ];
+  const target = session({ id: 'matis-support', agent_id: 3, name: 'Matis Support' });
+
+  return { bots, target };
+}
+
 export const diagnostics: Diagnostics = {
   status: 'ok',
   uptime_seconds: 125,

@@ -41,3 +41,11 @@ Feature: Workspace navigation
   Scenario: Sends Escape to the shared page without closing Browser and returns focus when Escape closes the panel
     When I press Escape inside the shared page and then the panel
     Then Matato sends Escape to the shared page without closing Browser and returns focus when Escape closes the panel
+
+  Scenario: Toggle bot details on desktop
+    When I close and reopen bot details with a reduced desktop viewport
+    Then the bot details panel and its toggle are expanded
+
+  Scenario: Send a mention after switching bots
+    When I switch bots by keyboard and submit a message with a selected mention
+    Then the new chat receives the completed message with the quoted bot name

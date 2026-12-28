@@ -48,3 +48,7 @@ Feature: Transcript
   Scenario: Shows the working avatar with a reduced-motion fallback and no animation toggle
     When I view the working avatar with reduced motion
     Then Matato shows the working avatar with a reduced-motion fallback and no animation toggle
+
+  Scenario: Retry older messages
+    When I retry loading older messages after a failure
+    Then the transcript announces loading and prevents duplicate retries

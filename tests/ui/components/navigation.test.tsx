@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
 
-import { api } from '../../../src/ui/api.ts';
+import { expect, it } from 'vitest';
 
 import { Automations, SessionSidebar } from '../../../src/ui/components/navigation.tsx';
 import { agent, automation, workspace } from '../../support/ui/fixtures.ts';
@@ -37,34 +34,9 @@ it('renders archived automation navigation without edit controls', () => {
   ).toMatchSnapshot();
 });
 
-it('renders the open session sidebar with catalog feedback', async () => {
+it('renders the open session sidebar with catalog feedback', () => {
   const state = workspace();
   state.catalog.error = 'Could not refresh bots.';
   state.drawer.open = true;
   expect(staticUi(<SessionSidebar state={state} />)).toMatchSnapshot();
-
-  state.refresh = () => rerender(<SessionSidebar state={state} />);
-  const { rerender } = render(<SessionSidebar state={state} />, { wrapper: MemoryRouter });
-  vi.spyOn(api, 'createBotGroup').mockImplementation(async (name) => {
-    const group = { id: 2, name };
-    state.catalog.groups = [...state.catalog.groups, group];
-    return { group };
-  });
-
-  expect(screen.getByRole('link', { name: 'Create a bot' }).getAttribute('href')).toBe(
-    '/agents/new',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-  const input = screen.getByRole('textbox', { name: 'Category name' });
-  expect(document.activeElement).toBe(input);
-  fireEvent.change(input, { target: { value: '  Weekend trips  ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-
-  expect(await screen.findByRole('button', { name: 'Weekend trips' })).toBeTruthy();
-  expect(state.catalog.groups).toEqual([
-    { id: 1, name: 'Research' },
-    { id: 2, name: 'Weekend trips' },
-  ]);
-  expect(screen.queryByRole('textbox', { name: 'Category name' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
 });

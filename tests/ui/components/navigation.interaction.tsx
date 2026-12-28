@@ -2,7 +2,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { expect } from 'expect';
 import { MemoryRouter } from 'react-router-dom';
 import { api } from '../../../src/ui/api.ts';
-import { Automations } from '../../../src/ui/components/navigation.tsx';
+import { Automations, SessionSidebar } from '../../../src/ui/components/navigation.tsx';
 import { automation, workspace } from '../../support/ui/fixtures.ts';
 import { mocks } from '../../support/ui/interactions.ts';
 
@@ -128,4 +128,40 @@ export async function automationRemovalFailsInNavigation() {
 
 export async function checkAutomationRemovalFailsInNavigation() {
   expect(within(document.body).queryByRole('link', { name: 'Daily travel brief' })).toBeNull();
+}
+
+export async function addCategory() {
+  const screen = within(document.body);
+  const state = workspace();
+  state.catalog.error = 'Could not refresh bots.';
+  state.drawer.open = true;
+
+  state.refresh = () => rerender(<SessionSidebar state={state} />);
+  const { rerender } = render(<SessionSidebar state={state} />, { wrapper: MemoryRouter });
+  mocks.spyOn(api, 'createBotGroup').mockImplementation(async (name) => {
+    const group = { id: 2, name };
+    state.catalog.groups = [...state.catalog.groups, group];
+    return { group };
+  });
+
+  expect(screen.getByRole('link', { name: 'Create a bot' }).getAttribute('href')).toBe(
+    '/agents/new',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+  const input = screen.getByRole('textbox', { name: 'Category name' });
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: '  Weekend trips  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+  return { screen, state };
+}
+
+export async function checkAddCategory({ screen, state }: Awaited<ReturnType<typeof addCategory>>) {
+  expect(await screen.findByRole('button', { name: 'Weekend trips' })).toBeTruthy();
+  expect(state.catalog.groups).toEqual([
+    { id: 1, name: 'Research' },
+    { id: 2, name: 'Weekend trips' },
+  ]);
+  expect(screen.queryByRole('textbox', { name: 'Category name' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
 }

@@ -8,8 +8,9 @@ import { api } from '../../../src/ui/api.ts';
 import { browserApi } from '../../../src/ui/browserApi.ts';
 import { Workspace } from '../../../src/ui/screens/workspace.tsx';
 import { snapshot, view } from '../../support/ui/session.ts';
-import { agent } from '../../support/ui/fixtures.ts';
-import { stubGlobal } from '../../support/ui/globals.ts';
+import { App } from '../../../src/ui/App.tsx';
+import { agent, botSwitcher } from '../../support/ui/fixtures.ts';
+import { stubDialogs, stubGlobal } from '../../support/ui/globals.ts';
 import { mocks, tick, useClock } from '../../support/ui/interactions.ts';
 import { renderUi } from '../../support/ui/mount.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
@@ -458,4 +459,129 @@ export async function checkPressEscapeInsideTheSharedPageAndThenThePanel({
     within(document.body).getByRole('button', { name: 'Open browser' }),
   );
   expect(socket.sent.at(-1)).toEqual({ type: 'visible', visible: false });
+}
+
+export async function toggleDetails() {
+  const screen = within(document.body);
+  stubGlobal('innerWidth', 1024);
+  stubGlobal('innerHeight', 844);
+  stubGlobal(
+    'visualViewport',
+    Object.assign(new EventTarget(), { height: 420, scale: 1, offsetTop: 0 }),
+  );
+  seedSession();
+  const { container } = renderUi(<Workspace />, '/sessions/trip', '/sessions/:id');
+  await screen.findByRole('heading', { name: 'Berlin weekend', level: 2 });
+  await screen.findByRole('article', { name: 'Travel alerts' });
+  await waitFor(() => {
+    if (!container.querySelector('#select-agent-1[aria-current="page"]'))
+      throw new Error('Bot selection is not ready');
+  });
+  expect((container.firstElementChild as HTMLDivElement).style.position).toBe('');
+
+  const user = userEvent.setup({ document });
+  const details = screen.getByRole('button', { name: 'Bot details and automations' });
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  await user.click(details);
+  expect(details.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'false',
+  );
+  await user.click(details);
+
+  return { screen, details };
+}
+
+export async function checkToggleDetails({
+  screen,
+  details,
+}: Awaited<ReturnType<typeof toggleDetails>>) {
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
+    'true',
+  );
+}
+
+export async function sendMention() {
+  const screen = within(document.body);
+  const { bots, target } = botSwitcher();
+  mocked(api.agents).mockResolvedValue({ agents: bots });
+  mocked(api.createSession).mockResolvedValue({ session: target });
+  stubDialogs();
+  seedSession({
+    type: 'snapshot',
+    ...snapshot({
+      metadata: target,
+      view: view({ commands: [{ name: 'skill:travel' }] }),
+    }),
+  });
+  const request = mocks.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  stubGlobal('fetch', request);
+  renderUi(<App />, '/missing');
+  const user = userEvent.setup({ document });
+  const back = screen.getByRole('link', { name: 'Return to conversations' });
+  back.focus();
+
+  await user.keyboard('{Meta>}k{/Meta}');
+  let dialog = screen.getByRole('dialog', { name: 'Switch bot' });
+  let search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
+  expect(document.activeElement).toBe(search);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(document.activeElement).toBe(back);
+
+  await user.keyboard('{Meta>}k{/Meta}');
+  dialog = screen.getByRole('dialog', { name: 'Switch bot' });
+  search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
+  await within(dialog).findByRole('option', { name: 'Matato' });
+  await user.type(search, 'not a bot');
+  await within(dialog).findByText('No bots match.');
+
+  await user.clear(search);
+  await user.type(search, 'mati');
+  expect(within(dialog).queryByRole('option', { name: 'Matato' })).toBeNull();
+  await user.keyboard('{ArrowDown}');
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('heading', { name: 'Matis Support', level: 1 })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: 'Switch bot' })).toBeNull();
+
+  const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+  await user.type(message, 'Email contact@example.com');
+  expect(screen.queryByRole('listbox', { name: 'Bot mentions' })).toBeNull();
+  await user.clear(message);
+  await user.type(message, '/travel');
+  expect(screen.getByRole('option', { name: /skill:travel/ })).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await user.clear(message);
+  await user.type(message, 'Ask @mat');
+  const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
+  expect(
+    within(mentions)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Matato', 'Matis Research']);
+  await user.keyboard('{ArrowDown}');
+  await user.keyboard('{Enter}');
+  expect(message.value).toBe('Ask @"Matis Research" ');
+  const command = '/api/ui/sessions/matis-support/command';
+  expect(request).not.toHaveBeenCalledWith(command, expect.anything());
+  await user.type(message, 'for opening hours.{Enter}');
+
+  return { request, command };
+}
+
+export async function checkSendMention({
+  request,
+  command,
+}: Awaited<ReturnType<typeof sendMention>>) {
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      command,
+      expect.objectContaining({
+        body: JSON.stringify({
+          type: 'prompt',
+          message: 'Ask @"Matis Research" for opening hours.',
+        }),
+      }),
+    );
+  });
 }

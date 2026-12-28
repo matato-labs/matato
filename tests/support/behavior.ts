@@ -4,6 +4,9 @@ import type { ChannelTestBed } from './channels/fixtures.ts';
 export interface ScenarioWorld extends BackendWorld {
   resources: AsyncDisposableStack;
   channelBed: ChannelTestBed;
-  result: unknown;
+  result: object;
 }
-export type ResultOf<T extends (...args: never[]) => unknown> = { result: Awaited<ReturnType<T>> };
+
+export type ResultOf<T extends (...args: Array<never>) => object> = {
+  result: Awaited<ReturnType<T>>;
+};

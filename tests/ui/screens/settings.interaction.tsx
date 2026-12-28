@@ -15,10 +15,12 @@ import { controlSession } from '../../support/ui/socket.ts';
 
 export async function enableNotificationsBeforeTheWorkerIsReady() {
   const sockets = controlSession();
-  const showNotification = mocks.fn(async (..._args: unknown[]) => {});
+  const showNotification = mocks
+    .fn<ServiceWorkerRegistration['showNotification']>()
+    .mockResolvedValue(undefined);
   const access: { permission: NotificationPermission } = { permission: 'default' };
   const requestPermission = mocks.fn(
-    async (..._args: unknown[]) => (access.permission = 'granted'),
+    async (): Promise<NotificationPermission> => (access.permission = 'granted'),
   );
   stubGlobal('Notification', {
     get permission() {
@@ -102,7 +104,9 @@ export async function checkNotificationRegistrationFailsOnLoad({
 
 export async function aNotificationArrivesAfterTheAppCloses() {
   const sockets = controlSession();
-  const showNotification = mocks.fn(async (..._args: unknown[]) => {});
+  const showNotification = mocks
+    .fn<ServiceWorkerRegistration['showNotification']>()
+    .mockResolvedValue(undefined);
   let activate!: (registration: { showNotification: typeof showNotification }) => void;
   const ready = new Promise<{ showNotification: typeof showNotification }>((resolve) => {
     activate = resolve;
@@ -137,7 +141,7 @@ export async function checkANotificationArrivesAfterTheAppCloses({
 
 export async function theDesktopReceivesValidAndInvalidCompletionIDs() {
   const sockets = controlSession();
-  const notifyBotCompleted = mocks.fn(async (..._args: unknown[]) => {});
+  const notifyBotCompleted = mocks.fn(async () => {});
   Object.assign(desktop(), { notifyBotCompleted });
   renderUi(<App />, '/settings');
   const socket = sockets.find(({ url }) => new URL(url).pathname === '/api/ui/completions')!;

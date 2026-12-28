@@ -65,3 +65,16 @@ Then(
     await checkAutomationRemovalFailsInNavigation();
   },
 );
+
+When('I submit a category name with surrounding spaces', async function (this: InteractionWorld) {
+  const { addCategory } = await import('./navigation.interaction.tsx');
+  this.result = await addCategory();
+});
+
+Then(
+  'the sidebar lists the trimmed category and closes the editor',
+  async function (this: ResultOf<typeof import('./navigation.interaction.tsx').addCategory>) {
+    const { checkAddCategory } = await import('./navigation.interaction.tsx');
+    await checkAddCategory(this.result);
+  },
+);

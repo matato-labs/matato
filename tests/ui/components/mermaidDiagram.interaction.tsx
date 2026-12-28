@@ -12,7 +12,7 @@ function conversation(source: string) {
 }
 
 export async function displayAndCopyAMermaidFence() {
-  const { initialize, render } = await mockDiagram();
+  const { mermaidAPI, render } = await mockDiagram();
 
   const clipboard = { text: '' };
   stubGlobal('navigator', {
@@ -29,7 +29,7 @@ export async function displayAndCopyAMermaidFence() {
 
   expect(diagram.querySelector('svg')?.textContent).toBe('Start to finish');
   expect(render).toHaveBeenCalledWith(expect.stringMatching(/^mermaid-/), source + '\n');
-  expect(initialize).toHaveBeenCalledWith(
+  expect(mermaidAPI.getSiteConfig()).toEqual(
     expect.objectContaining({
       startOnLoad: false,
       securityLevel: 'strict',

@@ -1,4 +1,5 @@
 import { registerHooks } from 'node:module';
+import { setImmediate } from 'node:timers/promises';
 
 import { After, Before } from '@cucumber/cucumber';
 import { builtinEnvironments } from 'vitest/runtime';
@@ -16,6 +17,8 @@ Before<DomWorld>({ tags: '@dom', timeout: 15000 }, async function ({ pickle }) {
   const environment = await builtinEnvironments.jsdom.setup(globalThis, {});
   this.cleanup.defer(() => environment.teardown(globalThis));
   this.cleanup.defer(restoreGlobals);
+  // Let React finish queued scheduler work after unmount while window still exists.
+  this.cleanup.defer(() => setImmediate());
 
   // The fake AudioWorklet needs the URL supplied by Vite, not the worklet code.
   const hooks = registerHooks({

@@ -240,3 +240,16 @@ Then(
     await checkViewTheWorkingAvatarWithReducedMotion(this.result);
   },
 );
+
+When('I retry loading older messages after a failure', async function (this: InteractionWorld) {
+  const { reloadHistory } = await import('./transcript.interaction.tsx');
+  this.result = await reloadHistory();
+});
+
+Then(
+  'the transcript announces loading and prevents duplicate retries',
+  async function (this: ResultOf<typeof import('./transcript.interaction.tsx').reloadHistory>) {
+    const { checkReloadHistory } = await import('./transcript.interaction.tsx');
+    await checkReloadHistory(this.result);
+  },
+);

@@ -42,10 +42,9 @@ export function setupInteractions({ ui, cleanup }: DomWorld) {
 
 export async function mockDiagram() {
   const { default: mermaid } = await import('mermaid');
-  const initialize = mocks.spyOn(mermaid, 'initialize');
   const render = mocks.spyOn(mermaid, 'render').mockResolvedValue({
     svg: '<svg><text>Start to finish</text></svg>',
     diagramType: 'flowchart',
   });
-  return { initialize, render };
+  return { mermaidAPI: mermaid.mermaidAPI, render };
 }

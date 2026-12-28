@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import { App } from '../../../src/ui/App.tsx';
 import { api } from '../../../src/ui/api.ts';
 import { Workspace } from '../../../src/ui/screens/workspace.tsx';
-import { session, snapshot, view } from '../../support/ui/session.ts';
-import { agent, timestamp } from '../../support/ui/fixtures.ts';
+import { snapshot, view } from '../../support/ui/session.ts';
+import { botSwitcher } from '../../support/ui/fixtures.ts';
+import { stubDialogs } from '../../support/ui/globals.ts';
 import { markup, renderUi } from '../../support/ui/render.tsx';
 import { seedSession } from '../../support/ui/socket.ts';
 
@@ -26,40 +27,14 @@ it('renders the populated production workspace after catalog and conversation da
     if (!container.querySelector('#select-agent-1[aria-current="page"]'))
       throw new Error('Bot selection is not ready');
   });
-  expect((container.firstElementChild as HTMLDivElement).style.position).toBe('');
   expect(markup(container)).toMatchSnapshot();
-
-  const user = userEvent.setup();
-  const details = screen.getByRole('button', { name: 'Bot details and automations' });
-  expect(details.getAttribute('aria-expanded')).toBe('true');
-  await user.click(details);
-  expect(details.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
-    'false',
-  );
-  await user.click(details);
-  expect(details.getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByRole('complementary', { name: 'Bot details' }).getAttribute('data-open')).toBe(
-    'true',
-  );
 });
 
 it('switches chats by keyboard and sends a selected mention in the new chat', async () => {
-  const bots = [
-    agent({ name: 'Matato' }),
-    agent({ id: 2, name: 'Matis Research' }),
-    agent({ id: 3, name: 'Matis Support' }),
-    agent({ id: 4, name: 'Matis Archive', archived_at: timestamp }),
-  ];
-  const target = session({ id: 'matis-support', agent_id: 3, name: 'Matis Support' });
+  const { bots, target } = botSwitcher();
   vi.mocked(api.agents).mockResolvedValue({ agents: bots });
   vi.mocked(api.createSession).mockResolvedValue({ session: target });
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
+  stubDialogs();
   seedSession({
     type: 'snapshot',
     ...snapshot({
@@ -67,23 +42,11 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
       view: view({ commands: [{ name: 'skill:travel' }] }),
     }),
   });
-  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
-  vi.stubGlobal('fetch', request);
   renderUi(<App />, '/missing');
   const user = userEvent.setup();
-  const back = screen.getByRole('link', { name: 'Return to conversations' });
-  back.focus();
-
   await user.keyboard('{Meta>}k{/Meta}');
-  let dialog = screen.getByRole('dialog', { name: 'Switch bot' });
-  let search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
-  expect(document.activeElement).toBe(search);
-  fireEvent(dialog, new Event('cancel', { cancelable: true }));
-  expect(document.activeElement).toBe(back);
-
-  await user.keyboard('{Meta>}k{/Meta}');
-  dialog = screen.getByRole('dialog', { name: 'Switch bot' });
-  search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
+  const dialog = screen.getByRole('dialog', { name: 'Switch bot' });
+  const search = within(dialog).getByRole('combobox', { name: 'Find a bot' });
   await within(dialog).findByRole('option', { name: 'Matato' });
   await user.type(search, 'not a bot');
   await within(dialog).findByText('No bots match.');
@@ -91,46 +54,16 @@ it('switches chats by keyboard and sends a selected mention in the new chat', as
 
   await user.clear(search);
   await user.type(search, 'mati');
-  expect(within(dialog).queryByRole('option', { name: 'Matato' })).toBeNull();
   await user.keyboard('{ArrowDown}');
   expect(markup(dialog)).toMatchSnapshot('filtered bot switcher with a keyboard selection');
   await user.keyboard('{Enter}');
-  expect(await screen.findByRole('heading', { name: 'Matis Support', level: 1 })).toBeTruthy();
-  expect(screen.queryByRole('dialog', { name: 'Switch bot' })).toBeNull();
+  await screen.findByRole('heading', { name: 'Matis Support', level: 1 });
 
   const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
-  await user.type(message, 'Email contact@example.com');
-  expect(screen.queryByRole('listbox', { name: 'Bot mentions' })).toBeNull();
-  await user.clear(message);
-  await user.type(message, '/travel');
-  expect(screen.getByRole('option', { name: /skill:travel/ })).toBeTruthy();
-  await user.keyboard('{Escape}');
-  await user.clear(message);
   await user.type(message, 'Ask @mat');
   const mentions = screen.getByRole('listbox', { name: 'Bot mentions' });
-  expect(
-    within(mentions)
-      .getAllByRole('option')
-      .map((option) => option.textContent),
-  ).toEqual(['Matato', 'Matis Research']);
   await user.keyboard('{ArrowDown}');
   expect(markup(mentions)).toMatchSnapshot('inline bot mention picker with a keyboard selection');
-  await user.keyboard('{Enter}');
-  expect(message.value).toBe('Ask @"Matis Research" ');
-  const command = '/api/ui/sessions/matis-support/command';
-  expect(request).not.toHaveBeenCalledWith(command, expect.anything());
-  await user.type(message, 'for opening hours.{Enter}');
-  await waitFor(() => {
-    expect(request).toHaveBeenCalledWith(
-      command,
-      expect.objectContaining({
-        body: JSON.stringify({
-          type: 'prompt',
-          message: 'Ask @"Matis Research" for opening hours.',
-        }),
-      }),
-    );
-  });
 });
 
 it('renders first-bot guidance after an empty catalog loads', async () => {

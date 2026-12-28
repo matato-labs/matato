@@ -180,3 +180,35 @@ Then(
     await checkPressEscapeInsideTheSharedPageAndThenThePanel(this.result);
   },
 );
+
+When(
+  'I close and reopen bot details with a reduced desktop viewport',
+  async function (this: InteractionWorld) {
+    const { toggleDetails } = await import('./workspace.interaction.tsx');
+    this.result = await toggleDetails();
+  },
+);
+
+Then(
+  'the bot details panel and its toggle are expanded',
+  async function (this: ResultOf<typeof import('./workspace.interaction.tsx').toggleDetails>) {
+    const { checkToggleDetails } = await import('./workspace.interaction.tsx');
+    await checkToggleDetails(this.result);
+  },
+);
+
+When(
+  'I switch bots by keyboard and submit a message with a selected mention',
+  async function (this: InteractionWorld) {
+    const { sendMention } = await import('./workspace.interaction.tsx');
+    this.result = await sendMention();
+  },
+);
+
+Then(
+  'the new chat receives the completed message with the quoted bot name',
+  async function (this: ResultOf<typeof import('./workspace.interaction.tsx').sendMention>) {
+    const { checkSendMention } = await import('./workspace.interaction.tsx');
+    await checkSendMention(this.result);
+  },
+);
