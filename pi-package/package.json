@@ -27,7 +27,7 @@
   },
   "overrides": {
     "@earendil-works/pi-coding-agent@1.8.0": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.25"
     },
     "undici": "8.12.3"
   },
