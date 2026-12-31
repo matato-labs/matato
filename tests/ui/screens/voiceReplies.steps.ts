@@ -97,12 +97,11 @@ Then<Call>('the call status is only {string}', function (status: string) {
   const dialog = this.ui.screen.getByRole('dialog', { name: 'Live voice' });
   const indicator = dialog.querySelector('[role="status"]');
   expect(indicator?.textContent).toBe(status);
+  const badge = dialog.querySelector('span[aria-hidden="true"] > svg');
   expect(
-    indicator
-      ?.querySelector('svg[aria-hidden="true"]')
-      ?.classList.contains(
-        status === 'Thinking' ? 'motion-safe:animate-pulse' : 'motion-safe:animate-spin',
-      ),
+    badge?.classList.contains(
+      status === 'Thinking' ? 'lucide-message-circle-more' : 'lucide-settings',
+    ),
   ).toBe(true);
   expect(dialog.textContent).not.toMatch(/OpenAI|interrupt|tool|Where\?/i);
 });
