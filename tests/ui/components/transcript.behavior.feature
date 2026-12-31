@@ -52,3 +52,6 @@ Feature: Transcript
   Scenario: Retry older messages
     When I retry loading older messages after a failure
     Then the transcript announces loading and prevents duplicate retries
+
+  Scenario: Every working avatar repeats throughout long turns
+    Then all working avatars are configured to loop indefinitely
