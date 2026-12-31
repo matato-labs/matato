@@ -1,6 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { AudioLines, LoaderCircle, Square, Mic, MicOff, PhoneOff, VolumeX, X } from 'lucide-react';
+import {
+  AudioLines,
+  Ellipsis,
+  LoaderCircle,
+  Square,
+  Mic,
+  MicOff,
+  PhoneOff,
+  VolumeX,
+  X,
+} from 'lucide-react';
 
 import { Action } from './actions.tsx';
 import { useChatErrorTarget } from './chatError.tsx';
@@ -110,6 +120,12 @@ function CallStatus({ phase, status }: LiveVoice) {
     >
       {active && (
         <AudioLines aria-hidden size={20} className="text-primary motion-safe:animate-pulse" />
+      )}
+      {status === 'Thinking' && (
+        <Ellipsis aria-hidden size={22} className="text-primary motion-safe:animate-pulse" />
+      )}
+      {status === 'Working' && (
+        <LoaderCircle aria-hidden size={20} className="text-primary motion-safe:animate-spin" />
       )}
       {status}
     </p>

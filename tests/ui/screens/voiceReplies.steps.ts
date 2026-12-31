@@ -95,7 +95,15 @@ When<Call>('Pi runs a tool during the call', function () {
 
 Then<Call>('the call status is only {string}', function (status: string) {
   const dialog = this.ui.screen.getByRole('dialog', { name: 'Live voice' });
-  expect(dialog.querySelector('[role="status"]')?.textContent).toBe(status);
+  const indicator = dialog.querySelector('[role="status"]');
+  expect(indicator?.textContent).toBe(status);
+  expect(
+    indicator
+      ?.querySelector('svg[aria-hidden="true"]')
+      ?.classList.contains(
+        status === 'Thinking' ? 'motion-safe:animate-pulse' : 'motion-safe:animate-spin',
+      ),
+  ).toBe(true);
   expect(dialog.textContent).not.toMatch(/OpenAI|interrupt|tool|Where\?/i);
 });
 
