@@ -1,3 +1,7 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { avatarNames } from '../../../src/shared/avatars.ts';
+
 import { When, Then } from '@cucumber/cucumber';
 import type { ResultOf, InteractionWorld } from '../../support/ui/interactionWorld.ts';
 
@@ -253,3 +257,13 @@ Then(
     await checkReloadHistory(this.result);
   },
 );
+
+Then('all working avatars are configured to loop indefinitely', async function () {
+  // A zero repeat count in the GIF loop extension means forever.
+  const loop = Buffer.from('NETSCAPE2.0\x03\x01\x00\x00\x00');
+
+  for (const [index, name] of avatarNames.entries()) {
+    const gif = await readFile(`public/avatars/working/${index + 1}.gif`);
+    assert.ok(gif.includes(loop), name);
+  }
+});

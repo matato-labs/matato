@@ -1,6 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { AudioLines, LoaderCircle, Square, Mic, MicOff, PhoneOff, VolumeX, X } from 'lucide-react';
+import {
+  AudioLines,
+  MessageCircleMore,
+  Settings,
+  LoaderCircle,
+  Square,
+  Mic,
+  MicOff,
+  PhoneOff,
+  VolumeX,
+  X,
+} from 'lucide-react';
 
 import { Action } from './actions.tsx';
 import { useChatErrorTarget } from './chatError.tsx';
@@ -96,6 +107,23 @@ function CallDuration() {
   return (
     <span role="timer" aria-label="Call duration" className="text-muted tabular-nums">
       {pad(minutes)}:{pad(seconds % 60)}
+    </span>
+  );
+}
+
+function ActivityBadge({ status }: Pick<LiveVoice, 'status'>) {
+  if (status !== 'Thinking' && status !== 'Working') return null;
+
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -right-[8%] top-0 grid aspect-square w-1/3 place-items-center rounded-full bg-primary/10 text-primary outline-4 outline-base-300"
+    >
+      {status === 'Thinking' ? (
+        <MessageCircleMore className="size-3/5 motion-safe:animate-pulse" />
+      ) : (
+        <Settings className="size-3/5 motion-safe:animate-[spin_4s_linear_infinite]" />
+      )}
     </span>
   );
 }
@@ -196,10 +224,13 @@ export function VoiceCall({ voice, name, avatarRef, children, onEnd }: CallProps
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <div className="my-auto shrink-0 px-6 pt-6 pb-3 text-center">
-          <BotAvatar
-            agent={{ name: bot, avatar_ref: avatarRef ?? null }}
-            className={voice.view?.dialog ? 'size-16' : 'size-[clamp(6rem,20dvh,10rem)]'}
-          />
+          <span className="relative inline-flex">
+            <BotAvatar
+              agent={{ name: bot, avatar_ref: avatarRef ?? null }}
+              className={voice.view?.dialog ? 'size-16' : 'size-[clamp(6rem,20dvh,10rem)]'}
+            />
+            <ActivityBadge status={voice.status} />
+          </span>
           <h1 id="voice-name" className="mt-2 text-balance">
             {bot}
           </h1>

@@ -95,7 +95,14 @@ When<Call>('Pi runs a tool during the call', function () {
 
 Then<Call>('the call status is only {string}', function (status: string) {
   const dialog = this.ui.screen.getByRole('dialog', { name: 'Live voice' });
-  expect(dialog.querySelector('[role="status"]')?.textContent).toBe(status);
+  const indicator = dialog.querySelector('[role="status"]');
+  expect(indicator?.textContent).toBe(status);
+  const badge = dialog.querySelector('span[aria-hidden="true"] > svg');
+  expect(
+    badge?.classList.contains(
+      status === 'Thinking' ? 'lucide-message-circle-more' : 'lucide-settings',
+    ),
+  ).toBe(true);
   expect(dialog.textContent).not.toMatch(/OpenAI|interrupt|tool|Where\?/i);
 });
 
